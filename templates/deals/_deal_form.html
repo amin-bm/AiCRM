@@ -1,0 +1,18 @@
+{% load ui_tags %}
+{% if form.errors %}<div class="form-error">لطفاً خطاهای مشخص‌شده را برطرف کنید.</div>{% endif %}
+<form method="post" action="{% if deal %}{% url 'deals:update' deal.pk %}{% else %}{% url 'deals:create' %}{% endif %}">
+  {% csrf_token %}
+  <div class="form-grid">
+    <label class="field full"><span>عنوان معامله *</span>{{ form.title }}</label>
+    <label class="field"><span>شرکت</span>{{ form.company }}</label>
+    <label class="field"><span>مشتری مرتبط</span>{{ form.contact }}</label>
+    <label class="field"><span>مبلغ (تومان)</span>{{ form.value }}</label>
+    <label class="field"><span>مرحله</span>{{ form.stage }}</label>
+    <label class="field full"><span>تاریخ بسته‌شدن مورد انتظار</span>{{ form.expected_close }}</label>
+    <label class="field full"><span>یادداشت</span>{{ form.notes }}</label>
+  </div>
+  <div class="form-actions">
+    <button type="button" class="btn btn-ghost" data-modal-close>انصراف</button>
+    <button type="submit" class="btn btn-primary">{% svg_icon "check-circle" %} {{ submit_label }}</button>
+  </div>
+</form>

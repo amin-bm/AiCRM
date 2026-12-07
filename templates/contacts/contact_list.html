@@ -1,0 +1,68 @@
+{% extends 'base.html' %}
+{% load ui_tags %}
+
+{% block title %}مشتریان | AiCRM{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>مشتریان</h1>
+    <p class="muted">{% fa contacts|length %} مشتری نمایش داده می‌شود</p>
+  </div>
+  <div class="head-actions">
+    <form method="get" class="search-box">
+      {% svg_icon "search" %}
+      <input type="search" name="q" value="{{ q }}" placeholder="جستجو در نام، ایمیل، تلفن، شرکت…">
+    </form>
+    <button type="button" class="btn btn-primary" onclick="AiCRM.openForm('create-contact', 'افزودن مشتری')">
+      {% svg_icon "plus" %} مشتری جدید
+    </button>
+  </div>
+</div>
+
+<div class="grid grid-3 avatars-cycle contact-grid">
+  {% for c in contacts %}
+  <article class="card person-card">
+    <div class="person-top">
+      <span class="avatar">{{ c.initial }}</span>
+      <div class="person-id">
+        <h3>{{ c.full_name }}</h3>
+        <p class="muted small">{% if c.position %}{{ c.position }}{% else %}—{% endif %}</p>
+      </div>
+      <div class="card-actions">
+        <button type="button" class="icon-btn" title="ویرایش" onclick="AiCRM.openForm('edit-contact-{{ c.pk }}', 'ویرایش مشتری')">
+          {% svg_icon "edit" %}
+        </button>
+        <button type="button" class="icon-btn danger" title="حذف" onclick="AiCRM.confirmDelete('{% url 'contacts:delete' c.pk %}', '{{ c.full_name|escapejs }}')">
+          {% svg_icon "trash" %}
+        </button>
+      </div>
+    </div>
+    <div class="person-info">
+      {% if c.company %}<span class="chip">{% svg_icon "building" %}{{ c.company.name }}</span>{% endif %}
+      {% if c.email %}<a class="chip link-chip" href="mailto:{{ c.email }}">{% svg_icon "mail" %}{{ c.email }}</a>{% endif %}
+      {% if c.phone %}<a class="chip link-chip" href="tel:{{ c.phone }}" dir="ltr">{% svg_icon "phone" %}{% fa c.phone %}</a>{% endif %}
+    </div>
+    <div class="person-foot muted small">
+      {% svg_icon "calendar" %} عضو از {% jalali_short c.created_at %}
+    </div>
+  </article>
+  {% empty %}
+  <div class="empty grid-full">
+    <p>مشتری‌ای پیدا نشد.</p>
+    <button type="button" class="btn btn-primary" onclick="AiCRM.openForm('create-contact', 'افزودن مشتری')">{% svg_icon "plus" %} نخستین مشتری را اضافه کنید</button>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="form-store" hidden>
+  <div id="create-contact">
+    {% include "contacts/_contact_form.html" with form=form submit_label="ذخیره مشتری" %}
+  </div>
+  {% for c, f in contact_forms %}
+  <div id="edit-contact-{{ c.pk }}">
+    {% include "contacts/_contact_form.html" with form=f contact=c submit_label="ذخیره تغییرات" %}
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

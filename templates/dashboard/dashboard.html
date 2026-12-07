@@ -1,0 +1,134 @@
+{% extends 'base.html' %}
+{% load ui_tags %}
+
+{% block title %}داشبورد | AiCRM{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>سلام {{ user.get_full_name|default:user.username }} 👋</h1>
+    <p class="muted">{% jalali_today %}</p>
+  </div>
+  <div class="head-actions">
+    <a class="btn btn-ghost" href="{% url 'deals:board' %}">{% svg_icon "target" %} بورد معاملات</a>
+  </div>
+</div>
+
+<div class="grid grid-4">
+  <div class="card stat">
+    <span class="stat-icon g1">{% svg_icon "users" %}</span>
+    <div>
+      <div class="stat-value">{% fa contacts_count %}</div>
+      <div class="stat-label">مشتریان</div>
+    </div>
+  </div>
+  <div class="card stat">
+    <span class="stat-icon g2">{% svg_icon "building" %}</span>
+    <div>
+      <div class="stat-value">{% fa companies_count %}</div>
+      <div class="stat-label">شرکت‌ها</div>
+    </div>
+  </div>
+  <div class="card stat">
+    <span class="stat-icon g3">{% svg_icon "zap" %}</span>
+    <div>
+      <div class="stat-value">{% toman_short open_value %}</div>
+      <div class="stat-label">معاملات باز · {% fa open_deals_count %} فعال</div>
+    </div>
+  </div>
+  <div class="card stat">
+    <span class="stat-icon g4">{% svg_icon "check-square" %}</span>
+    <div>
+      <div class="stat-value">{% fa tasks_open %}</div>
+      <div class="stat-label">وظایف در انتظار</div>
+    </div>
+  </div>
+</div>
+
+<div class="dash-grid">
+  <div class="col-main">
+    <section class="card">
+      <div class="card-head">
+        <h2>{% svg_icon "trending-up" %} وضعیت Pipeline</h2>
+        <span class="chip">درآمد بسته‌شده: {% toman_short won_value %}</span>
+      </div>
+      <div class="pipeline">
+        {% for p in pipeline %}
+        <div class="pipe-row">
+          <div class="pipe-label"><span class="dot" style="background: {{ p.color }}"></span>{{ p.label }}</div>
+          <div class="pipe-bar"><div class="pipe-fill" style="width: {{ p.pct }}%; background: {{ p.color }}"></div></div>
+          <div class="pipe-meta">
+            <span class="pipe-count">{% fa p.count %}</span>
+            <span class="pipe-value">{% toman_short p.value %}</span>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>{% svg_icon "zap" %} آخرین معاملات</h2>
+        <a class="link" href="{% url 'deals:board' %}">بورد معاملات</a>
+      </div>
+      <div class="list">
+        {% for d in recent_deals %}
+        <div class="list-row">
+          <div class="list-main">
+            <span class="list-title">{{ d.title }}</span>
+            <span class="muted small">{% if d.company %}{{ d.company.name }}{% else %}—{% endif %}</span>
+          </div>
+          <span class="badge b-{{ d.stage }}">{{ d.get_stage_display }}</span>
+          <span class="list-value">{% toman d.value %}</span>
+        </div>
+        {% empty %}
+        <div class="empty">هنوز معامله‌ای ثبت نشده.</div>
+        {% endfor %}
+      </div>
+    </section>
+  </div>
+
+  <div class="col-side">
+    <section class="card">
+      <div class="card-head">
+        <h2>{% svg_icon "check-square" %} وظایف پیش‌رو</h2>
+        <a class="link" href="{% url 'tasks:list' %}">همه</a>
+      </div>
+      <div class="task-list">
+        {% for t in upcoming_tasks %}
+        <div class="task-row mini">
+          <button type="button" class="task-check" data-toggle-url="{% url 'tasks:toggle' t.pk %}" aria-label="انجام شد"></button>
+          <div class="task-main">
+            <span class="task-title">{{ t.title }}</span>
+            <span class="muted small">{% if t.due_date %}{% jalali_short t.due_date %}{% else %}بدون سررسید{% endif %}</span>
+          </div>
+          <span class="badge p-{{ t.priority }}">{{ t.get_priority_display }}</span>
+        </div>
+        {% empty %}
+        <div class="empty">وظیفه‌ای در انتظار نیست ✨</div>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>{% svg_icon "users" %} مشتریان جدید</h2>
+        <a class="link" href="{% url 'contacts:list' %}">همه</a>
+      </div>
+      <div class="list">
+        {% for c in recent_contacts %}
+        <div class="list-row">
+          <span class="avatar avatar-sm">{{ c.initial }}</span>
+          <div class="list-main">
+            <span class="list-title">{{ c.full_name }}</span>
+            <span class="muted small">{% if c.company %}{{ c.company.name }}{% else %}—{% endif %}</span>
+          </div>
+        </div>
+        {% empty %}
+        <div class="empty">مشتری‌ای ثبت نشده.</div>
+        {% endfor %}
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

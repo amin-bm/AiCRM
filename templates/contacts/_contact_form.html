@@ -1,0 +1,18 @@
+{% load ui_tags %}
+{% if form.errors %}<div class="form-error">لطفاً خطاهای مشخص‌شده را برطرف کنید.</div>{% endif %}
+<form method="post" action="{% if contact %}{% url 'contacts:update' contact.pk %}{% else %}{% url 'contacts:create' %}{% endif %}">
+  {% csrf_token %}
+  <div class="form-grid">
+    <label class="field"><span>نام *</span>{{ form.first_name }}</label>
+    <label class="field"><span>نام خانوادگی</span>{{ form.last_name }}</label>
+    <label class="field"><span>سمت شغلی</span>{{ form.position }}</label>
+    <label class="field"><span>شرکت</span>{{ form.company }}</label>
+    <label class="field"><span>ایمیل</span>{{ form.email }}</label>
+    <label class="field"><span>تلفن</span>{{ form.phone }}</label>
+    <label class="field full"><span>یادداشت</span>{{ form.notes }}</label>
+  </div>
+  <div class="form-actions">
+    <button type="button" class="btn btn-ghost" data-modal-close>انصراف</button>
+    <button type="submit" class="btn btn-primary">{% svg_icon "check-circle" %} {{ submit_label }}</button>
+  </div>
+</form>

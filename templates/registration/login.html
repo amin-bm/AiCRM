@@ -1,0 +1,39 @@
+{% load static ui_tags %}
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ورود | AiCRM</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%3E%3Cpath%20fill='%23a855f7'%20d='M12%202l2.3%207.7L22%2012l-7.7%202.3L12%2022l-2.3-7.7L2%2012l7.7-2.3L12%202z'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body class="auth-body">
+  <div class="bg-blob blob-1" aria-hidden="true"></div>
+  <div class="bg-blob blob-2" aria-hidden="true"></div>
+  <div class="bg-blob blob-3" aria-hidden="true"></div>
+
+  <div class="auth-wrap">
+    <div class="auth-card">
+      <div class="auth-logo">{% svg_icon "sparkle" %}</div>
+      <h1>AiCRM</h1>
+      <p>برای مدیریت ارتباط با مشتری خود وارد شوید</p>
+      {% if form.errors %}
+      <div class="auth-error">نام کاربری یا رمز عبور اشتباه است. دوباره تلاش کنید.</div>
+      {% endif %}
+      <form method="post" action="{% url 'login' %}">
+        {% csrf_token %}
+        <label class="field"><span>نام کاربری</span>
+          <input type="text" name="username" autocomplete="username" autofocus required>
+        </label>
+        <label class="field"><span>رمز عبور</span>
+          <input type="password" name="password" autocomplete="current-password" required>
+        </label>
+        <button type="submit" class="btn btn-primary btn-block">{% svg_icon "user" %} ورود به حساب</button>
+      </form>
+    </div>
+  </div>
+</body>
+</html>

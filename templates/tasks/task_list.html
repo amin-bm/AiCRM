@@ -1,0 +1,74 @@
+{% extends 'base.html' %}
+{% load ui_tags %}
+
+{% block title %}وظایف | AiCRM{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>وظایف</h1>
+    <p class="muted">کارهایی که باید انجام شوند</p>
+  </div>
+  <div class="head-actions">
+    <button type="button" class="btn btn-primary" onclick="AiCRM.openForm('create-task', 'وظیفه جدید')">
+      {% svg_icon "plus" %} وظیفه جدید
+    </button>
+  </div>
+</div>
+
+{% if overdue %}
+<section class="section">
+  <h2 class="section-title danger">{% svg_icon "flag" %} عقب‌افتاده <span class="count">{% fa overdue|length %}</span></h2>
+  <div class="task-list">
+    {% for t in overdue %}{% include 'tasks/_task_row.html' with t=t %}{% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section class="section">
+  <h2 class="section-title">{% svg_icon "calendar" %} امروز <span class="count">{% fa today_tasks|length %}</span></h2>
+  <div class="task-list">
+    {% for t in today_tasks %}{% include 'tasks/_task_row.html' with t=t %}{% empty %}
+    <div class="empty">امروز وظیفه‌ای ندارید ✨</div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="section">
+  <h2 class="section-title">{% svg_icon "clock" %} پیش‌رو <span class="count">{% fa upcoming|length %}</span></h2>
+  <div class="task-list">
+    {% for t in upcoming %}{% include 'tasks/_task_row.html' with t=t %}{% empty %}
+    <div class="empty">وظیفه‌ای برای روزهای آینده ثبت نشده.</div>
+    {% endfor %}
+  </div>
+</section>
+
+{% if later %}
+<section class="section">
+  <h2 class="section-title">{% svg_icon "check-square" %} بدون سررسید <span class="count">{% fa later|length %}</span></h2>
+  <div class="task-list">
+    {% for t in later %}{% include 'tasks/_task_row.html' with t=t %}{% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if done %}
+<section class="section">
+  <h2 class="section-title success">{% svg_icon "check-circle" %} انجام‌شده <span class="count">{% fa done|length %}</span></h2>
+  <div class="task-list">
+    {% for t in done %}{% include 'tasks/_task_row.html' with t=t %}{% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<div class="form-store" hidden>
+  <div id="create-task">
+    {% include "tasks/_task_form.html" with form=form submit_label="ثبت وظیفه" %}
+  </div>
+  {% for t, f in task_forms %}
+  <div id="edit-task-{{ t.pk }}">
+    {% include "tasks/_task_form.html" with form=f task=t submit_label="ذخیره تغییرات" %}
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

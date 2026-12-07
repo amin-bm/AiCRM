@@ -1,0 +1,149 @@
+{% extends 'base.html' %}
+{% load ui_tags %}
+
+{% block title %}معاملات | AiCRM{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>بورد معاملات</h1>
+    <p class="muted">کارت‌ها را بین ستون‌ها بکشید و رها کنید تا مرحله معامله عوض شود</p>
+  </div>
+  <div class="head-actions">
+    <button type="button" class="btn btn-primary" onclick="AiCRM.openForm('create-deal', 'معامله جدید')">
+      {% svg_icon "plus" %} معامله جدید
+    </button>
+  </div>
+</div>
+
+<div class="kanban" id="kanban">
+  {% for key, col in columns.items %}
+  <section class="kanban-col" data-stage="{{ key }}" style="--sc: {{ col.color }}">
+    <header class="kanban-head">
+      <span class="kanban-dot"></span>
+      <h2 class="kanban-title">{{ col.label }}</h2>
+      <span class="kanban-count" data-count>{% fa col.deals|length %}</span>
+    </header>
+    <div class="kanban-total muted small" data-total>{% toman col.total %}</div>
+    <div class="kanban-body" data-body>
+      {% for d in col.deals %}
+      <article class="deal-card" draggable="true" data-id="{{ d.pk }}" data-value="{{ d.value }}">
+        <h3 class="deal-title">{{ d.title }}</h3>
+        <div class="deal-meta">
+          {% if d.company %}<span class="chip small">{% svg_icon "building" %}{{ d.company.name }}</span>{% endif %}
+          {% if d.contact %}<span class="chip small">{% svg_icon "user" %}{{ d.contact.full_name }}</span>{% endif %}
+        </div>
+        <div class="deal-foot">
+          <span class="deal-value">{% toman d.value %}</span>
+          {% if d.expected_close %}
+          <span class="chip small">{% svg_icon "calendar" %}{% jalali_short d.expected_close %}</span>
+          {% endif %}
+        </div>
+        <div class="deal-actions">
+          <button type="button" class="icon-btn" title="ویرایش" onclick="AiCRM.openForm('edit-deal-{{ d.pk }}', 'ویرایش معامله')">
+            {% svg_icon "edit" %}
+          </button>
+          <button type="button" class="icon-btn danger" title="حذف" onclick="AiCRM.confirmDelete('{% url 'deals:delete' d.pk %}', '{{ d.title|escapejs }}')">
+            {% svg_icon "trash" %}
+          </button>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+</div>
+
+<div class="form-store" hidden>
+  <div id="create-deal">
+    {% include "deals/_deal_form.html" with form=form submit_label="ثبت معامله" %}
+  </div>
+  {% for d, f in deal_forms %}
+  <div id="edit-deal-{{ d.pk }}">
+    {% include "deals/_deal_form.html" with form=f deal=d submit_label="ذخیره تغییرات" %}
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  const csrf = document.querySelector('meta[name="csrf-token"]').content;
+  const kanban = document.getElementById('kanban');
+  const FA_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
+  const toFa = (s) => String(s).replace(/\d/g, (d) => FA_DIGITS[+d]);
+  const toman = (n) => toFa(n.toLocaleString('en-US').replace(/,/g, '٬')) + ' تومان';
+  let dragged = null;
+
+  function refreshColumn(col) {
+    const cards = [...col.querySelectorAll('.deal-card')];
+    const total = cards.reduce((sum, card) => sum + (parseInt(card.dataset.value, 10) || 0), 0);
+    col.querySelector('[data-count]').textContent = toFa(cards.length);
+    col.querySelector('[data-total]').textContent = toman(total);
+  }
+
+  function getCardAfter(container, y) {
+    const cards = [...container.querySelectorAll('.deal-card:not(.dragging)')];
+    let closest = { offset: Number.NEGATIVE_INFINITY, element: null };
+    for (const card of cards) {
+      const box = card.getBoundingClientRect();
+      const offset = y - box.top - box.height / 2;
+      if (offset < 0 && offset > closest.offset) closest = { offset, element: card };
+    }
+    return closest.element;
+  }
+
+  kanban.querySelectorAll('.deal-card').forEach((card) => {
+    card.addEventListener('dragstart', (e) => {
+      dragged = card;
+      e.dataTransfer.setData('text/plain', card.dataset.id);
+      e.dataTransfer.effectAllowed = 'move';
+      requestAnimationFrame(() => card.classList.add('dragging'));
+    });
+    card.addEventListener('dragend', () => {
+      card.classList.remove('dragging');
+      dragged = null;
+      kanban.querySelectorAll('.kanban-col').forEach(refreshColumn);
+    });
+  });
+
+  kanban.querySelectorAll('.kanban-col').forEach((col) => {
+    col.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      col.classList.add('drag-over');
+    });
+    col.addEventListener('dragleave', (e) => {
+      if (!col.contains(e.relatedTarget)) col.classList.remove('drag-over');
+    });
+    col.addEventListener('drop', (e) => {
+      e.preventDefault();
+      col.classList.remove('drag-over');
+      const body = col.querySelector('[data-body]');
+      const stage = col.dataset.stage;
+      const id = dragged ? dragged.dataset.id : e.dataTransfer.getData('text/plain');
+      if (!id) return;
+      const after = getCardAfter(body, e.clientY);
+      const others = [...body.querySelectorAll('.deal-card:not(.dragging)')];
+      const index = after ? others.indexOf(after) : others.length;
+
+      fetch(`/deals/${id}/move/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
+        body: JSON.stringify({ stage, index }),
+      })
+        .then((r) => (r.ok ? r.json() : Promise.reject(r)))
+        .then(() => {
+          if (dragged) {
+            if (after) body.insertBefore(dragged, after);
+            else body.appendChild(dragged);
+          }
+          kanban.querySelectorAll('.kanban-col').forEach(refreshColumn);
+        })
+        .catch(() => location.reload());
+    });
+  });
+})();
+</script>
+{% endblock %}

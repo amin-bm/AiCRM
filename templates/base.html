@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+{% load static ui_tags %}
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>{% block title %}AiCRM — مدیریت ارتباط با مشتری{% endblock %}</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%3E%3Cpath%20fill='%23a855f7'%20d='M12%202l2.3%207.7L22%2012l-7.7%202.3L12%2022l-2.3-7.7L2%2012l7.7-2.3L12%202z'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body>
+  <div class="bg-blob blob-1" aria-hidden="true"></div>
+  <div class="bg-blob blob-2" aria-hidden="true"></div>
+  <div class="bg-blob blob-3" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="{% url 'dashboard' %}">
+        <span class="brand-logo">{% svg_icon "sparkle" %}</span>
+        <span class="brand-name">AiCRM</span>
+      </a>
+
+      <nav class="nav-pills" aria-label="ناوبری اصلی">
+        <a class="nav-pill {% if request.path == '/' %}active{% endif %}" href="{% url 'dashboard' %}">{% svg_icon "home" %}<span>داشبورد</span></a>
+        <a class="nav-pill {% if request.path|slice:':9' == '/contacts' %}active{% endif %}" href="{% url 'contacts:list' %}">{% svg_icon "users" %}<span>مشتریان</span></a>
+        <a class="nav-pill {% if request.path|slice:':10' == '/companies' %}active{% endif %}" href="{% url 'companies:list' %}">{% svg_icon "building" %}<span>شرکت‌ها</span></a>
+        <a class="nav-pill {% if request.path|slice:':6' == '/deals' %}active{% endif %}" href="{% url 'deals:board' %}">{% svg_icon "target" %}<span>معاملات</span></a>
+        <a class="nav-pill {% if request.path|slice:':6' == '/tasks' %}active{% endif %}" href="{% url 'tasks:list' %}">{% svg_icon "check-square" %}<span>وظایف</span></a>
+      </nav>
+
+      <div class="topbar-user">
+        <div class="user-menu" id="user-menu">
+          <button type="button" class="user-btn" id="user-menu-btn" aria-haspopup="true">
+            <span class="avatar avatar-sm">{{ user.username|first|upper }}</span>
+            <span class="user-name">{{ user.get_full_name|default:user.username }}</span>
+            {% svg_icon "chevron-down" cls="ic-sm" %}
+          </button>
+          <div class="dropdown" id="user-dropdown" hidden>
+            <div class="dropdown-head">
+              <span class="user-name">{{ user.get_full_name|default:user.username }}</span>
+              <span class="muted small">{{ user.username }}</span>
+            </div>
+            <a class="dropdown-item" href="{% url 'admin:index' %}">{% svg_icon "briefcase" %} پنل مدیریت</a>
+            <form method="post" action="{% url 'logout' %}">
+              {% csrf_token %}
+              <button type="submit" class="dropdown-item danger">{% svg_icon "log-out" %} خروج از حساب</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="page">
+    {% block content %}{% endblock %}
+  </main>
+
+  <div class="modal-overlay" id="modal-overlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-head">
+        <h3 id="modal-title"></h3>
+        <button type="button" class="icon-btn" id="modal-close" aria-label="بستن">{% svg_icon "x" %}</button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+    </div>
+  </div>
+
+  {% if messages %}
+  <div id="django-messages" hidden>
+    {% for message in messages %}
+    <div class="server-msg" data-level="{{ message.level_tag }}">{{ message }}</div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
+  <script src="{% static 'js/app.js' %}"></script>
+  {% block extra_js %}{% endblock %}
+</body>
+</html>

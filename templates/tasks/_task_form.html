@@ -1,0 +1,16 @@
+{% load ui_tags %}
+{% if form.errors %}<div class="form-error">لطفاً خطاهای مشخص‌شده را برطرف کنید.</div>{% endif %}
+<form method="post" action="{% if task %}{% url 'tasks:update' task.pk %}{% else %}{% url 'tasks:create' %}{% endif %}">
+  {% csrf_token %}
+  <div class="form-grid">
+    <label class="field full"><span>عنوان وظیفه *</span>{{ form.title }}</label>
+    <label class="field"><span>سررسید</span>{{ form.due_date }}</label>
+    <label class="field"><span>اولویت</span>{{ form.priority }}</label>
+    <label class="field"><span>مرتبط با مشتری</span>{{ form.contact }}</label>
+    <label class="field"><span>مرتبط با معامله</span>{{ form.deal }}</label>
+  </div>
+  <div class="form-actions">
+    <button type="button" class="btn btn-ghost" data-modal-close>انصراف</button>
+    <button type="submit" class="btn btn-primary">{% svg_icon "check-circle" %} {{ submit_label }}</button>
+  </div>
+</form>

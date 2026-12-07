@@ -1,0 +1,67 @@
+{% extends 'base.html' %}
+{% load ui_tags %}
+
+{% block title %}شرکت‌ها | AiCRM{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>شرکت‌ها</h1>
+    <p class="muted">{% fa companies|length %} شرکت نمایش داده می‌شود</p>
+  </div>
+  <div class="head-actions">
+    <form method="get" class="search-box">
+      {% svg_icon "search" %}
+      <input type="search" name="q" value="{{ q }}" placeholder="جستجو در نام، صنعت، شهر…">
+    </form>
+    <button type="button" class="btn btn-primary" onclick="AiCRM.openForm('create-company', 'افزودن شرکت')">
+      {% svg_icon "plus" %} شرکت جدید
+    </button>
+  </div>
+</div>
+
+<div class="grid grid-3 avatars-cycle company-grid">
+  {% for co in companies %}
+  <article class="card person-card">
+    <div class="person-top">
+      <span class="avatar">{{ co.name|first|upper }}</span>
+      <div class="person-id">
+        <h3>{{ co.name }}</h3>
+        <p class="muted small">{% if co.industry %}{{ co.industry }}{% else %}—{% endif %}</p>
+      </div>
+      <div class="card-actions">
+        <button type="button" class="icon-btn" title="ویرایش" onclick="AiCRM.openForm('edit-company-{{ co.pk }}', 'ویرایش شرکت')">
+          {% svg_icon "edit" %}
+        </button>
+        <button type="button" class="icon-btn danger" title="حذف" onclick="AiCRM.confirmDelete('{% url 'companies:delete' co.pk %}', '{{ co.name|escapejs }}')">
+          {% svg_icon "trash" %}
+        </button>
+      </div>
+    </div>
+    <div class="person-info">
+      {% if co.city %}<span class="chip">{% svg_icon "map-pin" %}{{ co.city }}</span>{% endif %}
+      {% if co.website %}<a class="chip link-chip" href="{{ co.website }}" target="_blank" rel="noopener">{% svg_icon "globe" %}وب‌سایت</a>{% endif %}
+    </div>
+    <div class="person-foot muted small">
+      {% svg_icon "users" %} {% fa co.contacts_count %} مشتری · {% svg_icon "zap" %} {% toman_short co.deals_value %}
+    </div>
+  </article>
+  {% empty %}
+  <div class="empty grid-full">
+    <p>شرکتی پیدا نشد.</p>
+    <button type="button" class="btn btn-primary" onclick="AiCRM.openForm('create-company', 'افزودن شرکت')">{% svg_icon "plus" %} نخستین شرکت را اضافه کنید</button>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="form-store" hidden>
+  <div id="create-company">
+    {% include "companies/_company_form.html" with form=form submit_label="ذخیره شرکت" %}
+  </div>
+  {% for co, f in company_forms %}
+  <div id="edit-company-{{ co.pk }}">
+    {% include "companies/_company_form.html" with form=f company=co submit_label="ذخیره تغییرات" %}
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

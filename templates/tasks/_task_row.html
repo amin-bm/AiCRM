@@ -1,0 +1,21 @@
+{% load ui_tags %}
+<div class="task-row {% if t.done %}done{% endif %}" data-task="{{ t.pk }}">
+  <button type="button" class="task-check" data-toggle-url="{% url 'tasks:toggle' t.pk %}" aria-label="تغییر وضعیت"></button>
+  <div class="task-main">
+    <span class="task-title">{{ t.title }}</span>
+    <div class="task-meta">
+      {% if t.due_date %}<span class="chip small">{% svg_icon "clock" %}{% jalali_short t.due_date %}</span>{% endif %}
+      {% if t.contact %}<span class="chip small">{% svg_icon "user" %}{{ t.contact.full_name }}</span>{% endif %}
+      {% if t.deal %}<span class="chip small">{% svg_icon "target" %}{{ t.deal.title }}</span>{% endif %}
+    </div>
+  </div>
+  <span class="badge p-{{ t.priority }}">{{ t.get_priority_display }}</span>
+  <div class="card-actions">
+    <button type="button" class="icon-btn" title="ویرایش" onclick="AiCRM.openForm('edit-task-{{ t.pk }}', 'ویرایش وظیفه')">
+      {% svg_icon "edit" %}
+    </button>
+    <button type="button" class="icon-btn danger" title="حذف" onclick="AiCRM.confirmDelete('{% url 'tasks:delete' t.pk %}', '{{ t.title|escapejs }}')">
+      {% svg_icon "trash" %}
+    </button>
+  </div>
+</div>
