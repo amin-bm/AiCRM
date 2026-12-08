@@ -32,9 +32,13 @@
         <div class="deal-meta">
           {% if d.company %}<span class="chip small">{% svg_icon "building" %}{{ d.company.name }}</span>{% endif %}
           {% if d.contact %}<span class="chip small">{% svg_icon "user" %}{{ d.contact.full_name }}</span>{% endif %}
+          {% if d.owner %}<span class="chip small">{% svg_icon "user" %}{{ d.owner.profile.display_name|default:d.owner.username }}</span>{% endif %}
         </div>
         <div class="deal-foot">
           <span class="deal-value">{% toman d.value %}</span>
+          {% if d.final_score %}
+          <span class="chip small score-chip" title="امتیاز نهایی فرایند">★ {% fa d.final_score %}</span>
+          {% endif %}
           {% if d.expected_close %}
           <span class="chip small">{% svg_icon "calendar" %}{% jalali_short d.expected_close %}</span>
           {% endif %}

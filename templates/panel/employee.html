@@ -1,0 +1,257 @@
+{% extends "panel/base.html" %}
+{% load ui_tags %}
+
+{% block title %}پروندهٔ {{ profile.display_name }}{% endblock %}
+{% block page_title %}{{ profile.display_name }}{% endblock %}
+{% block page_sub %}
+  {% if profile.position %}{{ profile.position }} · {% endif %}{{ profile.user.username }}
+  {% if profile.status == 'active' %}· <span class="badge green">فعال</span>
+  {% elif profile.status == 'pending' %}· <span class="badge amber">در انتظار تأیید</span>
+  {% else %}· <span class="badge red">غیرفعال</span>{% endif %}
+{% endblock %}
+
+{% block page_actions %}
+<a class="btn btn-sm" href="{% url 'panel:team' %}">{% svg_icon "users" %} بازگشت به تیم</a>
+<a class="btn btn-sm" href="{% url 'panel:board' %}?owner={{ profile.user.pk }}">{% svg_icon "target" %} کارتابل‌ها</a>
+{% endblock %}
+
+{% block content %}
+
+{# ---------------- آمار ---------------- #}
+<div class="kpi-grid">
+  <div class="kpi blue">
+    <div class="kpi-label">{% svg_icon "target" %} کارتابل باز</div>
+    <div class="kpi-value">{{ stats.open_count|fa }}</div>
+    <div class="kpi-meta">ارزش: {{ stats.open_value|toman_short }}</div>
+  </div>
+  <div class="kpi green">
+    <div class="kpi-label">{% svg_icon "check-circle" %} معاملات موفق</div>
+    <div class="kpi-value">{{ stats.won_count|fa }}</div>
+    <div class="kpi-meta up">{{ stats.won_value|toman_short }}</div>
+  </div>
+  <div class="kpi red">
+    <div class="kpi-label">{% svg_icon "x" %} ازدست‌رفته</div>
+    <div class="kpi-value">{{ stats.lost_count|fa }}</div>
+    <div class="kpi-meta">از {{ stats.deals_total|fa }} کارتابل</div>
+  </div>
+  <div class="kpi purple">
+    <div class="kpi-label">{% svg_icon "trending-up" %} میانگین امتیاز نهایی</div>
+    <div class="kpi-value">{% if stats.avg_score %}{{ stats.avg_score|fa }}<small> از ۱۰</small>{% else %}—{% endif %}</div>
+    <div class="kpi-meta">{{ stats.scored_count|fa }} کارتابل امتیاز‌خورده</div>
+  </div>
+  <div class="kpi amber">
+    <div class="kpi-label">{% svg_icon "check-square" %} پیشرفت وظایف</div>
+    <div class="kpi-value">{{ stats.progress|fa }}٪</div>
+    <div class="kpi-meta">
+      <span class="bar" style="display:block;margin-top:5px;">
+        <span class="bar-fill {% if stats.progress >= 70 %}green{% elif stats.progress >= 40 %}amber{% else %}red{% endif %}" style="width:{{ stats.progress }}%"></span>
+      </span>
+      {{ stats.tasks_done|fa }} از {{ stats.tasks_total|fa }}
+    </div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-label">{% svg_icon "clock" %} عقب‌افتاده</div>
+    <div class="kpi-value">{{ stats.tasks_overdue|fa }}</div>
+    <div class="kpi-meta {% if stats.tasks_overdue %}down{% else %}up{% endif %}">وظیفه با سررسید گذشته</div>
+  </div>
+</div>
+
+{# ---------------- اطلاعات عضو + یادداشت مدیر ---------------- #}
+<div class="pl-grid two">
+  <div class="card">
+    <div class="card-head"><h2>{% svg_icon "user" %} اطلاعات عضو</h2></div>
+    <div class="card-body">
+      <div class="table-wrap">
+        <table class="pl-table">
+          <tbody>
+            <tr><th style="width:38%">نام کامل</th><td>{{ profile.user.get_full_name|default:"—" }}</td></tr>
+            <tr><th>نام کاربری</th><td>{{ profile.user.username }}</td></tr>
+            <tr><th>ایمیل</th><td>{{ profile.user.email|default:"—" }}</td></tr>
+            <tr><th>جایگاه</th><td>{% if profile.role == 'manager' %}مدیر / صاحب شرکت{% else %}کارمند / فروشنده{% endif %}</td></tr>
+            <tr><th>سمت شغلی</th><td>{{ profile.position|default:"—" }}</td></tr>
+            <tr><th>شماره تماس</th><td>{{ profile.phone|default:"—" }}</td></tr>
+            <tr><th>کد عضویت</th><td>
+              {% if profile.join_code %}
+              <span class="code-chip">{{ profile.formatted_code }}</span>
+              <button type="button" class="btn btn-sm btn-ghost" data-copy="{{ profile.join_code }}">کپی</button>
+              {% else %}—{% endif %}
+            </td></tr>
+            <tr><th>تأییدکننده</th><td>
+              {% if profile.approved_by %}{{ profile.approved_by.get_full_name|default:profile.approved_by.username }} — {% jalali_short profile.approved_at %}
+              {% else %}—{% endif %}
+            </td></tr>
+            <tr><th>تاریخ ثبت‌نام</th><td>{% jalali_short profile.created_at %}</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>{% svg_icon "edit" %} یادداشت مدیر دربارهٔ این عضو</h2></div>
+    <div class="card-body">
+      <form method="post" action="{% url 'panel:edit' profile.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{% url 'panel:employee' profile.pk %}">
+        <label class="field">
+          <span>سمت شغلی</span>
+          <input type="text" name="position" value="{{ profile.position }}" class="input">
+        </label>
+        <label class="field">
+          <span>شماره تماس</span>
+          <input type="text" name="phone" value="{{ profile.phone }}" class="input">
+        </label>
+        <label class="field">
+          <span>یادداشت</span>
+          <input type="hidden" name="role" value="{{ profile.role }}">
+          <input type="hidden" name="status" value="{{ profile.status }}">
+          <textarea name="note" rows="4" class="input" placeholder="نقاط قوت، ضعف، هدف‌گذاری…">{{ profile.note }}</textarea>
+        </label>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">{% svg_icon "check" %} ذخیره</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+{# ---------------- کارتابل‌های این عضو ---------------- #}
+<div class="card">
+  <div class="card-head">
+    <h2>{% svg_icon "target" %} کارتابل‌ها</h2>
+    <span class="muted small">{{ deals|length }} مورد</span>
+    <div class="card-head-actions">
+      <a class="btn btn-sm" href="{% url 'panel:board' %}?owner={{ profile.user.pk }}">امتیازدهی در بورد</a>
+    </div>
+  </div>
+  <div class="card-body tight">
+    {% if deals %}
+    <div class="table-wrap">
+      <table class="pl-table">
+        <thead>
+          <tr>
+            <th>عنوان</th><th>شرکت / مشتری</th><th class="center">مرحله</th>
+            <th class="num">مبلغ</th><th class="center">امتیاز مراحل</th><th class="center">امتیاز کل</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for deal in deals %}
+          <tr>
+            <td><strong>{{ deal.title }}</strong></td>
+            <td>
+              {% if deal.company %}{{ deal.company.name }}{% else %}<span class="muted small">—</span>{% endif %}
+              {% if deal.contact %}<br><span class="muted small">{{ deal.contact.first_name }} {{ deal.contact.last_name }}</span>{% endif %}
+            </td>
+            <td class="center"><span class="badge">{{ deal.get_stage_display }}</span></td>
+            <td class="num">{{ deal.value|toman_short }}</td>
+            <td class="center">
+              {% if deal.scored_stages %}
+                {% for score in deal.scored_stages %}
+                <span class="badge blue">{{ score.get_stage_display }}: {{ score.score|fa }}</span>
+                {% endfor %}
+              {% else %}<span class="muted small">—</span>{% endif %}
+            </td>
+            <td class="center">
+              {% if deal.final_score %}
+              <span class="score-pill final">{{ deal.final_score|fa }} از ۱۰</span>
+              {% elif deal.is_final %}<span class="badge amber">بدون امتیاز</span>
+              {% else %}<span class="muted small">جاری</span>{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty"><p>این عضو کارتابلی ندارد.</p></div>
+    {% endif %}
+  </div>
+</div>
+
+{# ---------------- وظایف ---------------- #}
+<div class="card">
+  <div class="card-head">
+    <h2>{% svg_icon "check-square" %} وظایف</h2>
+    <span class="muted small">{{ tasks|length }} مورد</span>
+    <div class="card-head-actions">
+      <a class="btn btn-sm" href="{% url 'panel:tasks' %}?assignee={{ profile.user.pk }}">مدیریت وظایف</a>
+    </div>
+  </div>
+  <div class="card-body tight">
+    {% if tasks %}
+    <div class="table-wrap">
+      <table class="pl-table">
+        <thead>
+          <tr><th>وظیفه</th><th class="center">سررسید</th><th class="center">وضعیت</th><th class="center">انتقال به</th></tr>
+        </thead>
+        <tbody>
+          {% for task in tasks %}
+          <tr>
+            <td>
+              <strong>{{ task.title }}</strong>
+              {% for comment in task.comments.all %}
+              <div class="note-box" style="margin-top:6px;">
+                <div class="who">{{ comment.author.get_full_name|default:comment.author.username }} · {% jalali_short comment.created_at %}</div>
+                {{ comment.body|linebreaksbr }}
+              </div>
+              {% endfor %}
+            </td>
+            <td class="center nowrap">
+              {% if task.due_date %}{% jalali_short task.due_date %}{% else %}<span class="muted small">—</span>{% endif %}
+              {% if task.is_overdue %}<br><span class="badge red">عقب افتاده</span>{% endif %}
+            </td>
+            <td class="center">
+              {% if task.done %}<span class="badge green">انجام شد</span>{% else %}<span class="badge blue">باز</span>{% endif %}
+            </td>
+            <td class="center">
+              <form method="post" action="{% url 'panel:task-assign' task.pk %}" data-confirm="این وظیفه منتقل شود؟"
+                    style="display:flex;gap:5px;justify-content:center;">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{% url 'panel:employee' profile.pk %}">
+                <select name="assignee" style="padding:5px 8px;font-size:11.5px;border-radius:8px;border:1px solid var(--pl-border-2);font-family:inherit;max-width:150px;">
+                  <option value="">بدون مسئول</option>
+                  {% for member in members %}
+                  <option value="{{ member.pk }}" {% if task.assignee_id == member.pk %}selected{% endif %}>{{ member.get_full_name|default:member.username }}</option>
+                  {% endfor %}
+                </select>
+                <button type="submit" class="btn btn-sm">{% svg_icon "user" %}</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty"><p>وظیفه‌ای برای این عضو ثبت نشده است.</p></div>
+    {% endif %}
+  </div>
+</div>
+
+{# ---------------- امتیازهای اخیر ---------------- #}
+<div class="card">
+  <div class="card-head">
+    <h2>{% svg_icon "trending-up" %} امتیازهای ثبت‌شده</h2>
+    <span class="muted small">میانگین مراحل = امتیاز نهایی خودکار</span>
+  </div>
+  <div class="card-body tight">
+    {% if scores %}
+    <div class="list">
+      {% for score in scores %}
+      <div class="list-item">
+        <span class="list-item-main">
+          <strong>{{ score.deal.title }}</strong>
+          <span>{{ score.get_stage_display }} · {% jalali_short score.created_at %}
+            {% if score.note %}· {{ score.note }}{% endif %}</span>
+        </span>
+        <span class="list-item-side"><span class="score-pill">{{ score.score|fa }} از ۱۰</span></span>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty"><p>هنوز امتیازی ثبت نشده است.</p></div>
+    {% endif %}
+  </div>
+</div>
+
+{% endblock %}

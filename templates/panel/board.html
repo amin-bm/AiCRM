@@ -1,0 +1,175 @@
+{% extends "panel/base.html" %}
+{% load ui_tags %}
+
+{% block title %}کارتابل‌ها{% endblock %}
+{% block page_title %}کارتابل‌های تیم{% endblock %}
+{% block page_sub %}جابه‌جایی جایگاه کارتابل‌ها، امتیازدهی به هر مرحله و انتقال مسئولیت بین فروشنده‌ها{% endblock %}
+
+{% block page_actions %}
+<a class="btn btn-sm" href="{% url 'panel:scores' %}">{% svg_icon "trending-up" %} جدول امتیاز</a>
+<a class="btn btn-sm" href="{% url 'deals:board' %}">{% svg_icon "target" %} بورد فروشنده</a>
+{% endblock %}
+
+{% block content %}
+
+{# ---------------- فیلتر فروشنده ---------------- #}
+<form method="get" class="toolbar">
+  <label class="field mb0" style="margin:0;">
+    <span class="small muted">نمای کارمندان</span>
+    <select name="owner" class="input" onchange="this.form.submit()">
+      <option value="">همهٔ کارتابل‌ها ({{ total|fa }})</option>
+      {% for member in members %}
+      <option value="{{ member.pk }}" {% if selected_owner == member.pk|stringformat:"s" %}selected{% endif %}>
+        {{ member.get_full_name|default:member.username }}
+      </option>
+      {% endfor %}
+    </select>
+  </label>
+  <span class="badge purple">مجموع ارزش: {{ total_value|toman_short }}</span>
+  <span class="muted small">برای جابه‌جایی، کارت را بکشید و در ستون مقصد رها کنید</span>
+</form>
+
+{# ---------------- بورد ---------------- #}
+{% if total %}
+<div class="pl-board">
+  {% for key, column in columns.items %}
+  <section class="kb-col" data-stage="{{ key }}" style="border-block-start-color:{{ column.color }}">
+    <header class="kb-col-head">
+      <span class="dot" style="background:{{ column.color }}"></span>
+      <strong>{{ column.label }}</strong>
+      <span class="count">{{ column.deals|length|fa }}</span>
+    </header>
+    <div class="kb-col-total">{{ column.total|toman_short }}</div>
+
+    <div class="kb-col-body">
+      {% for deal in column.deals %}
+      <article class="kb-card" draggable="true" data-deal-id="{{ deal.pk }}">
+        <div class="kb-card-title">{{ deal.title }}</div>
+
+        <div class="kb-card-meta">
+          {% if deal.company %}<span>{% svg_icon "building" %} {{ deal.company.name }}</span>{% endif %}
+          {% if deal.contact %}<span>{% svg_icon "user" %} {{ deal.contact.get_full_name|default:deal.contact.first_name }}</span>{% endif %}
+        </div>
+
+        <div class="kb-card-meta">
+          {% if deal.owner %}
+          <span class="cell-user">
+            <span class="avatar" style="width:22px;height:22px;border-radius:7px;font-size:10.5px;">{{ deal.owner.username|first|upper }}</span>
+            <span>{{ deal.owner.get_full_name|default:deal.owner.username }}</span>
+          </span>
+          {% else %}
+          <span class="badge amber">بدون مسئول</span>
+          {% endif %}
+          <span class="nowrap">{{ deal.value|toman_short }}</span>
+        </div>
+
+        {# امتیازهای ثبت‌شدهٔ مراحل #}
+        {% if deal.score_map %}
+        <div class="kb-card-meta" style="gap:5px;">
+          {% for stage_key, score_value in deal.score_map.items %}
+          <span class="badge blue" title="امتیاز این مرحله">{{ stage_key }}: {{ score_value|fa }}</span>
+          {% endfor %}
+        </div>
+        {% endif %}
+
+        {% if deal.is_final %}
+        <div class="kb-card-meta">
+          {% if deal.final_score %}
+          <span class="score-pill final">{% svg_icon "check-circle" %} امتیاز کل فرایند: {{ deal.final_score|fa }} از ۱۰</span>
+          {% else %}
+          <span class="badge amber">بسته شده — بدون امتیاز</span>
+          {% endif %}
+        </div>
+        {% endif %}
+
+        {# تغییر جایگاه کارتابل #}
+        <form method="post" action="{% url 'panel:move' deal.pk %}" class="kb-card-foot">
+          {% csrf_token %}
+          <input type="hidden" name="next" value="{{ request.get_full_path }}">
+          <select name="stage" aria-label="تغییر جایگاه">
+            {% for value, label in stages %}
+            <option value="{{ value }}" {% if deal.stage == value %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+          <button type="submit" class="btn btn-sm" title="ثبت جایگاه جدید">{% svg_icon "check" %}</button>
+        </form>
+
+        {# امتیازدهی به یک مرحله #}
+        <details class="kb-card-foot" style="border-top:none;padding-top:2px;">
+          <summary class="btn btn-sm btn-ghost" style="width:100%;">{% svg_icon "trending-up" %} امتیاز مرحله</summary>
+          <form method="post" action="{% url 'panel:score' deal.pk %}" style="margin-top:7px;">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+            <div style="display:grid;gap:6px;">
+              <label class="field mb0" style="margin:0;">
+                <span class="small">{{ deal.score_form.stage.label }}</span>
+                {{ deal.score_form.stage }}
+              </label>
+              <label class="field mb0" style="margin:0;">
+                <span class="small">{{ deal.score_form.score.label }}</span>
+                {{ deal.score_form.score }}
+              </label>
+              <label class="field mb0" style="margin:0;">
+                <span class="small">{{ deal.score_form.note.label }}</span>
+                {{ deal.score_form.note }}
+              </label>
+            </div>
+            <button type="submit" class="btn btn-sm btn-primary btn-block" style="margin-top:7px;">{% svg_icon "check" %} ثبت امتیاز</button>
+          </form>
+        </details>
+
+        {# امتیازهای موجود + حذف #}
+        {% if deal.scores.all %}
+        <div style="margin-top:7px;display:flex;flex-direction:column;gap:4px;">
+          {% for score in deal.scored_stages %}
+          <div class="flex-between small">
+            <span class="muted">{{ score.get_stage_display }}: <strong>{{ score.score|fa }}</strong></span>
+            <form method="post" action="{% url 'panel:score-delete' deal.pk score.pk %}" data-confirm="این امتیاز حذف و امتیاز کل بازمحاسبه شود؟">
+              {% csrf_token %}
+              <input type="hidden" name="next" value="{{ request.get_full_path }}">
+              <button type="submit" class="btn btn-sm btn-ghost" title="حذف امتیاز">{% svg_icon "trash" %}</button>
+            </form>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+
+        {# انتقال مسئولیت کارتابل #}
+        <form method="post" action="{% url 'panel:assign' deal.pk %}" class="kb-card-foot" data-confirm="مالکیت این کارتابل منتقل شود؟">
+          {% csrf_token %}
+          <input type="hidden" name="next" value="{{ request.get_full_path }}">
+          <select name="owner" aria-label="فروشنده مسئول">
+            <option value="">بدون مسئول (تیم)</option>
+            {% for member in members %}
+            <option value="{{ member.pk }}" {% if deal.owner_id == member.pk %}selected{% endif %}>
+              {{ member.get_full_name|default:member.username }}
+            </option>
+            {% endfor %}
+          </select>
+          <button type="submit" class="btn btn-sm" title="انتقال به این فروشنده">{% svg_icon "user" %}</button>
+        </form>
+
+        <div class="kb-card-meta" style="margin:6px 0 0;">
+          <a class="btn btn-sm btn-ghost" href="{% url 'deals:update' deal.pk %}">{% svg_icon "edit" %} ویرایش</a>
+        </div>
+      </article>
+      {% empty %}
+      <div class="empty" style="padding:22px 8px;">
+        <p class="small">کارتابلی در این مرحله نیست.</p>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card">
+  <div class="empty">
+    {% svg_icon "target" %}
+    <p>کارتابلی برای نمایش وجود ندارد.<br>از بخش مشتریان یک معامله بسازید یا فیلتر فروشنده را بردارید.</p>
+    <a class="btn btn-primary btn-sm" href="{% url 'deals:create' %}" style="margin-top:12px">ثبت معامله</a>
+  </div>
+</div>
+{% endif %}
+
+{% endblock %}

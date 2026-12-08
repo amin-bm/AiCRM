@@ -4,17 +4,35 @@ from .models import Task
 
 
 class TaskForm(forms.ModelForm):
+    """فرم وظیفه. «مسئول انجام» فقط برای مدیر قابل انتخاب است."""
+
+    assignee = forms.ModelChoiceField(
+        label='مسئول انجام',
+        required=False,
+        queryset=None,  # در __init__ پر می‌شود
+    )
+
     class Meta:
         model = Task
         fields = ['title', 'due_date', 'priority', 'contact', 'deal']
         widgets = {'due_date': forms.DateInput(attrs={'type': 'date'})}
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, user=None, deal_queryset=None, **kwargs):
+        """deal_queryset: کارتابل‌هایی که کاربر مجاز به دیدنشان است."""
+        self.user = user
         super().__init__(*args, **kwargs)
+        from accounts.scoping import assignable_members, is_manager
         from contacts.models import Contact
         from deals.models import Deal
 
         self.fields['contact'].queryset = Contact.objects.order_by('first_name', 'last_name')
         self.fields['contact'].required = False
-        self.fields['deal'].queryset = Deal.objects.order_by('-created_at')
+
+        deals = deal_queryset if deal_queryset is not None else Deal.objects.all()
+        self.fields['deal'].queryset = deals.order_by('-created_at')
         self.fields['deal'].required = False
+
+        if user is not None and is_manager(user):
+            self.fields['assignee'].queryset = assignable_members()
+        else:
+            self.fields.pop('assignee')

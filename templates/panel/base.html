@@ -1,0 +1,108 @@
+{% load static ui_tags %}<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>{% block title %}پنل مدیریت{% endblock %} | AiCRM</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%3E%3Cpath%20fill='%234f46e5'%20d='M12%202l2.3%207.7L22%2012l-7.7%202.3L12%2022l-2.3-7.7L2%2012l7.7-2.3L12%202z'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css">
+  <link rel="stylesheet" href="{% static 'css/panel.css' %}">
+  {% block extra_head %}{% endblock %}
+</head>
+<body class="pl-body">
+
+  {# ---------------- سایدبار ---------------- #}
+  <aside class="pl-side" id="pl-side">
+    <div class="pl-brand">
+      <span class="pl-brand-logo">{% svg_icon "sparkle" %}</span>
+      <span class="pl-brand-text">
+        <strong>AiCRM</strong>
+        <span>پنل مدیریت شرکت</span>
+      </span>
+    </div>
+
+    <nav class="pl-nav" aria-label="ناوبری پنل مدیریت">
+      <span class="pl-nav-label">نمای کلی</span>
+
+      <a class="pl-link {% if active_page == 'dashboard' %}is-active{% endif %}" href="{% url 'panel:dashboard' %}">
+        {% svg_icon "home" %}<span>داشبورد مدیریت</span>
+      </a>
+      <a class="pl-link {% if active_page == 'board' %}is-active{% endif %}" href="{% url 'panel:board' %}">
+        {% svg_icon "target" %}<span>کارتابل‌ها</span>
+      </a>
+      <a class="pl-link {% if active_page == 'tasks' %}is-active{% endif %}" href="{% url 'panel:tasks' %}">
+        {% svg_icon "check-square" %}<span>وظایف تیم</span>
+      </a>
+      <a class="pl-link {% if active_page == 'scores' %}is-active{% endif %}" href="{% url 'panel:scores' %}">
+        {% svg_icon "trending-up" %}<span>امتیازها</span>
+      </a>
+
+      <span class="pl-nav-label">تیم</span>
+
+      <a class="pl-link {% if active_page == 'team' %}is-active{% endif %}" href="{% url 'panel:team' %}">
+        {% svg_icon "users" %}<span>کارمندان و دسترسی</span>
+      </a>
+
+      <span class="pl-nav-label">بخش‌های فروشنده</span>
+
+      <a class="pl-link" href="{% url 'dashboard' %}">{% svg_icon "zap" %}<span>پنل فروشنده</span></a>
+      <a class="pl-link" href="{% url 'contacts:list' %}">{% svg_icon "user" %}<span>مشتریان</span></a>
+      <a class="pl-link" href="{% url 'companies:list' %}">{% svg_icon "building" %}<span>شرکت‌ها</span></a>
+      <a class="pl-link" href="{% url 'admin:index' %}">{% svg_icon "briefcase" %}<span>مدیریت سایت</span></a>
+    </nav>
+
+    <div class="pl-side-foot">
+      <div class="pl-user">
+        <span class="avatar">{{ user.username|first|upper }}</span>
+        <span>
+          <span class="pl-user-name">{{ user.get_full_name|default:user.username }}</span>
+          <span class="pl-user-role">مدیر / صاحب شرکت</span>
+        </span>
+      </div>
+      <form method="post" action="{% url 'logout' %}">
+        {% csrf_token %}
+        <button type="submit" class="pl-side-btn danger">{% svg_icon "log-out" %} خروج از حساب</button>
+      </form>
+    </div>
+  </aside>
+
+  {# ---------------- ستون اصلی ---------------- #}
+  <div class="pl-main">
+    <header class="pl-top">
+      <button type="button" class="pl-burger" id="pl-burger" aria-label="منو">☰</button>
+      <div>
+        <h1 class="pl-title">{% block page_title %}داشبورد مدیریت{% endblock %}</h1>
+        <p class="pl-sub">{% block page_sub %}{% endblock %}</p>
+      </div>
+      <div class="pl-top-actions">{% block page_actions %}{% endblock %}</div>
+    </header>
+
+    <main class="pl-content">
+      {% if messages %}
+      <div class="pl-flash">
+        {% for message in messages %}
+        <div class="pl-flash-item {{ message.level_tag }}">{{ message }}</div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+
+  <div class="pl-overlay" id="pl-overlay" hidden>
+    <div class="pl-modal" role="dialog" aria-modal="true">
+      <div class="pl-modal-head">
+        <h3 id="pl-modal-title">عنوان</h3>
+        <button type="button" class="pl-modal-close" id="pl-modal-close" aria-label="بستن">{% svg_icon "x" %}</button>
+      </div>
+      <div class="pl-modal-body" id="pl-modal-body"></div>
+    </div>
+  </div>
+
+  <script src="{% static 'js/panel.js' %}"></script>
+  {% block extra_js %}{% endblock %}
+</body>
+</html>

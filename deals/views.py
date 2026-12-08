@@ -1,3 +1,4 @@
+"""کارتابل‌ها (معاملات) — با سطح دسترسی: مدیر همه، کارمند فقط خودش."""
 import json
 
 from django.contrib import messages
@@ -7,6 +8,8 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
+from accounts.scoping import can_manage_deal, is_manager, visible_deals
+
 from .forms import DealForm
 from .models import Deal
 from .stages import STAGE_COLORS
@@ -14,7 +17,10 @@ from .stages import STAGE_COLORS
 
 @login_required
 def deal_board(request):
-    all_deals = list(Deal.objects.select_related('company', 'contact'))
+    user = request.user
+    all_deals = list(
+        visible_deals(user).select_related('company', 'contact', 'owner').prefetch_related('scores')
+    )
     columns = {}
     for key, label in Deal.Stage.choices:
         stage_deals = [d for d in all_deals if d.stage == key]
@@ -23,22 +29,33 @@ def deal_board(request):
             'color': STAGE_COLORS[key],
             'deals': stage_deals,
             'total': sum(d.value for d in stage_deals),
+            'count': len(stage_deals),
         }
-    deal_forms = [(d, DealForm(instance=d)) for d in all_deals]
+    deal_forms = [(d, DealForm(instance=d, user=user)) for d in all_deals]
     return render(
         request,
         'deals/board.html',
-        {'columns': columns, 'form': DealForm(), 'deal_forms': deal_forms},
+        {
+            'columns': columns,
+            'form': DealForm(user=user),
+            'deal_forms': deal_forms,
+            'manager': is_manager(user),
+        },
     )
 
 
 @login_required
 def deal_create(request):
+    user = request.user
     if request.method == 'POST':
-        form = DealForm(request.POST)
+        form = DealForm(request.POST, user=user)
         if form.is_valid():
-            form.save()
-            messages.success(request, f'معامله «{form.instance.title}» ثبت شد.')
+            deal = form.save(commit=False)
+            if deal.owner_id is None:
+                # کارمند خودش مسئول کارتابلش است؛ اگر مدیر به کسی نسپارد، خودش.
+                deal.owner = user
+            deal.save()
+            messages.success(request, f'کارتابل «{deal.title}» ثبت شد.')
         else:
             messages.error(request, 'لطفاً خطاهای فرم را برطرف کنید.')
     return redirect('deals:board')
@@ -46,12 +63,18 @@ def deal_create(request):
 
 @login_required
 def deal_update(request, pk):
-    deal = get_object_or_404(Deal, pk=pk)
+    user = request.user
+    deal = get_object_or_404(visible_deals(user), pk=pk)
+    if not can_manage_deal(user, deal):
+        messages.error(request, 'فقط مدیر یا فروشندهٔ مسئول می‌تواند این کارتابل را ویرایش کند.')
+        return redirect('deals:board')
     if request.method == 'POST':
-        form = DealForm(request.POST, instance=deal)
+        form = DealForm(request.POST, instance=deal, user=user)
         if form.is_valid():
             form.save()
-            messages.success(request, 'تغییرات معامله ذخیره شد.')
+            deal.refresh_from_db()
+            deal.recalculate_final_score()
+            messages.success(request, 'تغییرات کارتابل ذخیره شد.')
         else:
             messages.error(request, 'لطفاً خطاهای فرم را برطرف کنید.')
     return redirect('deals:board')
@@ -59,19 +82,26 @@ def deal_update(request, pk):
 
 @login_required
 def deal_delete(request, pk):
-    deal = get_object_or_404(Deal, pk=pk)
+    user = request.user
+    deal = get_object_or_404(visible_deals(user), pk=pk)
+    if not can_manage_deal(user, deal):
+        messages.error(request, 'فقط مدیر یا فروشندهٔ مسئول می‌تواند این کارتابل را حذف کند.')
+        return redirect('deals:board')
     if request.method == 'POST':
         title = deal.title
         deal.delete()
-        messages.success(request, f'معامله «{title}» حذف شد.')
+        messages.success(request, f'کارتابل «{title}» حذف شد.')
     return redirect('deals:board')
 
 
 @login_required
 @require_POST
 def deal_move(request, pk):
-    """Move a deal card to another stage / position (used by the kanban board)."""
-    deal = get_object_or_404(Deal, pk=pk)
+    """جابه‌جایی کارت بین ستون‌ها (drag & drop بورد) + بازمحاسبهٔ امتیاز نهایی."""
+    user = request.user
+    deal = get_object_or_404(visible_deals(user), pk=pk)
+    if not can_manage_deal(user, deal):
+        return JsonResponse({'ok': False, 'error': 'permission'}, status=403)
     try:
         payload = json.loads(request.body.decode('utf-8'))
     except (json.JSONDecodeError, UnicodeDecodeError):
@@ -96,4 +126,7 @@ def deal_move(request, pk):
         for position, item in enumerate(siblings):
             if item.order != position:
                 Deal.objects.filter(pk=item.pk).update(order=position)
-    return JsonResponse({'ok': True})
+        # اگر کارتابل به انتها رسید، کل فرایند به یک امتیاز خودکار خلاصه می‌شود.
+        deal.recalculate_final_score()
+
+    return JsonResponse({'ok': True, 'final_score': str(deal.final_score) if deal.final_score is not None else None})

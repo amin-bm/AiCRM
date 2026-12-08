@@ -29,6 +29,10 @@
         <a class="nav-pill {% if request.path|slice:':10' == '/companies' %}active{% endif %}" href="{% url 'companies:list' %}">{% svg_icon "building" %}<span>شرکت‌ها</span></a>
         <a class="nav-pill {% if request.path|slice:':6' == '/deals' %}active{% endif %}" href="{% url 'deals:board' %}">{% svg_icon "target" %}<span>معاملات</span></a>
         <a class="nav-pill {% if request.path|slice:':6' == '/tasks' %}active{% endif %}" href="{% url 'tasks:list' %}">{% svg_icon "check-square" %}<span>وظایف</span></a>
+
+      {% if user.is_superuser or user.profile.is_manager %}
+      <a class="nav-pill nav-pill-manager {% if request.path|slice:':7' == '/panel/' %}active{% endif %}" href="{% url 'panel:dashboard' %}">{% svg_icon "briefcase" %}<span>پنل مدیریت</span></a>
+      {% endif %}
       </nav>
 
       <div class="topbar-user">
@@ -42,8 +46,19 @@
             <div class="dropdown-head">
               <span class="user-name">{{ user.get_full_name|default:user.username }}</span>
               <span class="muted small">{{ user.username }}</span>
+              {% if user.profile %}
+              <span class="role-badge {% if user.profile.is_manager %}is-manager{% elif user.profile.status == 'pending' %}is-pending{% endif %}">
+                {% if user.profile.is_manager %}{% svg_icon "briefcase" %} مدیر / صاحب شرکت{% else %}{% svg_icon "user" %} {{ user.profile.get_role_display }}{% endif %}
+              </span>
+              {% if user.profile.position %}<span class="muted small">{{ user.profile.position }}</span>{% endif %}
+              {% endif %}
             </div>
-            <a class="dropdown-item" href="{% url 'admin:index' %}">{% svg_icon "briefcase" %} پنل مدیریت</a>
+            {% if user.is_superuser or user.profile.is_manager %}
+            <a class="dropdown-item" href="{% url 'panel:dashboard' %}">{% svg_icon "trending-up" %} پنل مدیریت شرکت</a>
+            {% endif %}
+            {% if user.is_superuser %}
+            <a class="dropdown-item" href="{% url 'admin:index' %}">{% svg_icon "briefcase" %} مدیریت سایت (Django)</a>
+            {% endif %}
             <form method="post" action="{% url 'logout' %}">
               {% csrf_token %}
               <button type="submit" class="dropdown-item danger">{% svg_icon "log-out" %} خروج از حساب</button>

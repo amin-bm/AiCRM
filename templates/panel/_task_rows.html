@@ -1,0 +1,106 @@
+{% load ui_tags %}
+{% if rows %}
+<div class="table-wrap">
+  <table class="pl-table">
+    <thead>
+      <tr>
+        <th>وظیفه</th>
+        <th>مسئول</th>
+        <th class="center">سررسید</th>
+        <th class="center">اولویت</th>
+        <th class="center">عملیات</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for task in rows %}
+      <tr>
+        <td>
+          <strong>{{ task.title }}</strong>
+          {% if task.contact %}<br><span class="muted small">{% svg_icon "user" %} {{ task.contact.first_name }} {{ task.contact.last_name }}</span>{% endif %}
+          {% if task.deal %}<br><span class="muted small">{% svg_icon "target" %} {{ task.deal.title }}</span>{% endif %}
+          {% if task.created_by %}<br><span class="muted small">سفارش‌دهنده: {{ task.created_by.get_full_name|default:task.created_by.username }}</span>{% endif %}
+          {% for comment in task.comments.all %}
+          <div class="note-box" style="margin-top:6px;">
+            <div class="who">{% svg_icon "edit" %} {{ comment.author.get_full_name|default:comment.author.username }} · {% jalali_short comment.created_at %}</div>
+            {{ comment.body|linebreaksbr }}
+          </div>
+          {% endfor %}
+        </td>
+        <td>
+          {% if task.assignee %}
+          <span class="cell-user">
+            <span class="avatar">{{ task.assignee.username|first|upper }}</span>
+            <span><strong>{{ task.assignee.get_full_name|default:task.assignee.username }}</strong></span>
+          </span>
+          {% else %}<span class="badge amber">بدون مسئول</span>{% endif %}
+        </td>
+        <td class="center nowrap">
+          {% if task.due_date %}
+            {% jalali_short task.due_date %}
+            {% if task.is_overdue %}<br><span class="badge red">عقب افتاده</span>{% endif %}
+          {% else %}<span class="muted small">—</span>{% endif %}
+        </td>
+        <td class="center">
+          {% if task.priority == 'high' %}<span class="badge red">زیاد</span>
+          {% elif task.priority == 'medium' %}<span class="badge amber">متوسط</span>
+          {% else %}<span class="badge">کم</span>{% endif %}
+        </td>
+        <td class="center">
+          <div style="display:flex;gap:5px;justify-content:center;flex-wrap:wrap;">
+            <form method="post" action="{% url 'panel:task-assign' task.pk %}" data-confirm="این وظیفه به فرد انتخاب‌شده منتقل شود؟">
+              {% csrf_token %}
+              <input type="hidden" name="next" value="{{ request.get_full_path }}">
+              <select name="assignee" aria-label="انتقال وظیفه" style="padding:5px 8px;font-size:11.5px;border-radius:8px;border:1px solid var(--pl-border-2);font-family:inherit;max-width:140px;">
+                <option value="">بدون مسئول</option>
+                {% for member in members %}
+                <option value="{{ member.pk }}" {% if task.assignee_id == member.pk %}selected{% endif %}>{{ member.get_full_name|default:member.username }}</option>
+                {% endfor %}
+              </select>
+              <button type="submit" class="btn btn-sm" title="انتقال">{% svg_icon "user" %}</button>
+            </form>
+
+            <button type="button" class="btn btn-sm"
+                    data-modal-open
+                    data-modal-target="#comment-form-{{ task.pk }}"
+                    data-modal-title="نظر روی: {{ task.title }}">
+              {% svg_icon "edit" %} نظر
+            </button>
+
+            <form method="post" action="{% url 'tasks:toggle' task.pk %}" data-confirm="وضعیت انجام این وظیفه تغییر کند؟">
+              {% csrf_token %}
+              {% if task.done %}
+              <button type="submit" class="btn btn-sm" title="بازگشت به حالت باز">{% svg_icon "clock" %} بازکردن</button>
+              {% else %}
+              <button type="submit" class="btn btn-sm btn-primary" title="انجام شد">{% svg_icon "check" %} انجام شد</button>
+              {% endif %}
+            </form>
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="empty" style="padding:26px 14px;">
+  <p class="small">وظیفه‌ای در این گروه نیست.</p>
+</div>
+{% endif %}
+
+{# فرم‌های نظر (پشت صحنه) #}
+{% for task in rows %}
+<div hidden id="comment-form-{{ task.pk }}">
+  <form method="post" action="{% url 'panel:task-comment' task.pk %}">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+    <label class="field">
+      <span>نظر شما دربارهٔ «{{ task.title }}»</span>
+      {{ task.comment_form.body }}
+    </label>
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">{% svg_icon "check" %} ثبت نظر</button>
+      <button type="button" class="btn" id="pl-modal-close">انصراف</button>
+    </div>
+  </form>
+</div>
+{% endfor %}

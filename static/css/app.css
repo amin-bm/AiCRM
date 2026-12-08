@@ -730,3 +730,125 @@ body.modal-open { overflow: hidden; }
   .pipe-row { grid-template-columns: 90px 1fr; }
   .pipe-meta { grid-column: 1 / -1; }
 }
+
+/* ---------- Auth: register / pending (added for role selection & join code) ---------- */
+
+.auth-card .form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+@media (max-width: 560px) {
+  .auth-card .form-row { grid-template-columns: 1fr; }
+}
+
+.auth-card .field { margin-bottom: 14px; }
+
+.role-grid { display: grid; gap: 10px; }
+
+.role-card {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 13px 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.03);
+  cursor: pointer;
+  transition: border-color 0.18s, background 0.18s, transform 0.18s;
+}
+.role-card:hover { border-color: var(--border-strong); background: rgba(255, 255, 255, 0.06); }
+.role-card:has(input:checked) {
+  border-color: rgba(168, 85, 247, 0.65);
+  background: rgba(139, 92, 246, 0.12);
+  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.14);
+}
+.role-card input[type="radio"] {
+  margin-top: 5px;
+  width: 17px; height: 17px;
+  accent-color: #a855f7;
+  flex: none;
+}
+.role-card-body { display: grid; gap: 3px; }
+.role-card-body strong {
+  display: flex; align-items: center; gap: 7px;
+  font-size: 14.5px; font-weight: 700; color: var(--text);
+}
+.role-card-body strong .ic { width: 17px; height: 17px; color: var(--accent-2); }
+.role-card-body small { font-size: 12.5px; color: var(--muted); line-height: 1.7; }
+
+.err-list {
+  margin: 6px 0 0;
+  padding-inline-start: 18px;
+  color: #fca5a5;
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.btn-sm { padding: 7px 12px; font-size: 12.5px; border-radius: 10px; }
+
+.join-code-box {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  padding: 18px;
+  margin-bottom: 18px;
+  border: 1px dashed rgba(168, 85, 247, 0.5);
+  border-radius: 16px;
+  background: rgba(139, 92, 246, 0.08);
+}
+
+.join-code {
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: 5px;
+  direction: ltr;
+  unicode-bidi: isolate;
+  background: var(--grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.pending-steps { display: grid; gap: 10px; text-align: start; }
+.pending-step {
+  display: flex; align-items: center; gap: 10px;
+  font-size: 13.5px; color: var(--muted);
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+}
+.step-no {
+  flex: none;
+  width: 26px; height: 26px;
+  border-radius: 50%;
+  display: grid; place-items: center;
+  background: var(--grad);
+  color: #fff;
+  font-size: 12.5px; font-weight: 700;
+}
+
+/* ---------- Role badge in the seller topbar ---------- */
+
+.role-badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px; font-weight: 600;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.role-badge .ic { width: 13px; height: 13px; }
+.role-badge.is-manager {
+  color: #ddd6fe;
+  border-color: rgba(168, 85, 247, 0.5);
+  background: rgba(139, 92, 246, 0.16);
+}
+.role-badge.is-pending {
+  color: #fcd34d;
+  border-color: rgba(251, 191, 36, 0.45);
+  background: rgba(251, 191, 36, 0.12);
+}

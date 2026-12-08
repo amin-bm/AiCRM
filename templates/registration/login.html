@@ -33,6 +33,15 @@
         </label>
         <button type="submit" class="btn btn-primary btn-block">{% svg_icon "user" %} ورود به حساب</button>
       </form>
+
+      <p style="margin:18px 0 0;font-size:13.5px;color:var(--muted);">
+        حساب کاربری ندارید؟
+        <a href="{% url 'register' %}" style="color:#c4b5fd;font-weight:600;">ثبت‌نام کنید</a>
+      </p>
+      <p class="small muted" style="margin:10px 0 0;line-height:1.8;">
+        هنگام ثبت‌نام جایگاه خود را انتخاب کنید: <b>مدیر / صاحب شرکت</b> (ورود مستقیم به پنل مدیریت)
+        یا <b>کارمند / فروشنده</b> (دریافت کد عضویت و انتظار تأیید مدیر).
+      </p>
     </div>
   </div>
 </body>

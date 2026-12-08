@@ -1,0 +1,193 @@
+{% extends "panel/base.html" %}
+{% load ui_tags %}
+
+{% block title %}کارمندان و دسترسی{% endblock %}
+{% block page_title %}کارمندان و دسترسی{% endblock %}
+{% block page_sub %}افزودن کارمند با کد عضویت، تأیید، غیرفعال‌سازی و صدور کد دوباره{% endblock %}
+
+{% block page_actions %}
+<a class="btn btn-sm" href="{% url 'panel:dashboard' %}">{% svg_icon "home" %} داشبورد</a>
+{% endblock %}
+
+{% block content %}
+
+{# ---------------- افزودن کارمند با کد عضویت ---------------- #}
+<div class="card">
+  <div class="card-head">
+    <h2>{% svg_icon "plus" %} افزودن کارمند به تیم</h2>
+    <span class="muted small">کد ۸ رقمی که کارمند بعد از ثبت‌نام دریافت کرده را وارد کنید</span>
+  </div>
+  <div class="card-body">
+    <form method="post" action="{% url 'panel:add' %}" class="form-inline">
+      {% csrf_token %}
+      <label class="field">
+        <span>{{ add_form.code.label }}</span>
+        {{ add_form.code }}
+        {% if add_form.code.errors %}<ul class="errorlist">{% for e in add_form.code.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+      </label>
+      <button type="submit" class="btn btn-primary">{% svg_icon "check" %} افزودن و تأیید</button>
+    </form>
+    <p class="muted small mb0">
+      جریان کار: کارمند در ثبت‌نام جایگاه «کارمند» را انتخاب می‌کند ← یک کد عضویت یکتا می‌گیرد ←
+      کد را به شما می‌دهد ← شما اینجا آن را ثبت می‌کنید تا دسترسی‌اش فعال شود.
+    </p>
+  </div>
+</div>
+
+{# ---------------- فیلترها ---------------- #}
+<form method="get" class="toolbar">
+  <input type="search" name="q" value="{{ query }}" class="input" placeholder="نام، سمت یا کد عضویت…">
+  <div class="chip-group">
+    <a class="chip {% if not active_status %}is-active{% endif %}" href="{% url 'panel:team' %}">همه</a>
+    {% for value, label in status_choices %}
+    <a class="chip {% if active_status == value %}is-active{% endif %}" href="?status={{ value }}">{{ label }}</a>
+    {% endfor %}
+  </div>
+  <button type="submit" class="btn btn-sm">{% svg_icon "search" %} جستجو</button>
+</form>
+
+{# ---------------- جدول اعضا ---------------- #}
+<div class="card">
+  <div class="card-head">
+    <h2>{% svg_icon "users" %} اعضا</h2>
+    <span class="muted small">{{ profiles|length }} نفر</span>
+  </div>
+  <div class="card-body tight">
+    {% if profiles %}
+    <div class="table-wrap">
+      <table class="pl-table">
+        <thead>
+          <tr>
+            <th>عضو</th>
+            <th>سمت / تماس</th>
+            <th class="center">وضعیت</th>
+            <th>کد عضویت</th>
+            <th class="center">کارتابل</th>
+            <th class="center">وظایف</th>
+            <th class="center">عملیات</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for profile in profiles %}
+          <tr>
+            <td>
+              <span class="cell-user">
+                <span class="avatar">{{ profile.initial }}</span>
+                <span>
+                  <strong><a href="{% url 'panel:employee' profile.pk %}">{{ profile.display_name }}</a></strong>
+                  <span>
+                    {{ profile.user.username }}
+                    {% if profile.role == 'manager' %}· <span class="badge purple">مدیر</span>{% endif %}
+                  </span>
+                </span>
+              </span>
+            </td>
+            <td>
+              {% if profile.position %}{{ profile.position }}{% else %}<span class="muted small">تعیین نشده</span>{% endif %}
+              {% if profile.phone %}<br><span class="muted small">{{ profile.phone }}</span>{% endif %}
+            </td>
+            <td class="center">
+              {% if profile.status == 'active' %}<span class="badge green">فعال</span>
+              {% elif profile.status == 'pending' %}<span class="badge amber">در انتظار تأیید</span>
+              {% else %}<span class="badge red">غیرفعال</span>{% endif %}
+            </td>
+            <td>
+              {% if profile.join_code %}
+              <span class="code-chip">{{ profile.formatted_code }}</span><br>
+              <button type="button" class="btn btn-sm btn-ghost" data-copy="{{ profile.join_code }}">کپی کد</button>
+              {% else %}<span class="muted small">—</span>{% endif %}
+            </td>
+            <td class="center">
+              <a class="btn btn-sm btn-ghost" href="{% url 'panel:board' %}?owner={{ profile.user.pk }}">
+                {{ profile.deal_set.count|fa }}
+              </a>
+            </td>
+            <td class="center">
+              <a class="btn btn-sm btn-ghost" href="{% url 'panel:tasks' %}?assignee={{ profile.user.pk }}">
+                {{ profile.assigned_tasks.count|fa }}
+              </a>
+            </td>
+            <td class="center">
+              <div style="display:flex;gap:5px;justify-content:center;flex-wrap:wrap;">
+                {% if profile.status != 'active' and profile.role != 'manager' %}
+                <form method="post" action="{% url 'panel:approve' profile.pk %}">
+                  {% csrf_token %}
+                  <input type="hidden" name="next" value="{% url 'panel:team' %}">
+                  <button type="submit" class="btn btn-sm btn-primary">{% svg_icon "check" %} تأیید</button>
+                </form>
+                {% endif %}
+
+                {% if profile.user.pk != user.pk %}
+                <form method="post" action="{% url 'panel:status' profile.pk %}" data-confirm="وضعیت دسترسی این عضو تغییر کند؟">
+                  {% csrf_token %}
+                  <input type="hidden" name="next" value="{% url 'panel:team' %}">
+                  {% if profile.status == 'active' %}
+                  <button type="submit" class="btn btn-sm btn-danger">{% svg_icon "x" %} غیرفعال</button>
+                  {% else %}
+                  <button type="submit" class="btn btn-sm">{% svg_icon "check-circle" %} فعال</button>
+                  {% endif %}
+                </form>
+
+                {% if profile.role != 'manager' %}
+                <form method="post" action="{% url 'panel:code' profile.pk %}" data-confirm="کد فعلی بی‌اعتبار و کد تازه صادر شود؟">
+                  {% csrf_token %}
+                  <input type="hidden" name="next" value="{% url 'panel:team' %}">
+                  <button type="submit" class="btn btn-sm" title="صدور کد تازه">{% svg_icon "zap" %} کد تازه</button>
+                </form>
+                {% endif %}
+                {% endif %}
+
+                <button type="button" class="btn btn-sm"
+                        data-modal-open
+                        data-modal-target="#edit-form-{{ profile.pk }}"
+                        data-modal-title="ویرایش {{ profile.display_name }}">
+                  {% svg_icon "edit" %} ویرایش
+                </button>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty">
+      {% svg_icon "users" %}
+      <p>با این فیلتر کسی پیدا نشد.</p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+{# ---------------- فرم‌های ویرایش (پشت صحنه؛ داخل مودال نمایش داده می‌شوند) ---------------- #}
+{% for profile, form in edit_forms %}
+<div hidden id="edit-form-{{ profile.pk }}">
+  <form method="post" action="{% url 'panel:edit' profile.pk %}">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{% url 'panel:team' %}">
+    <div class="form-grid">
+      <label class="field">
+        <span>{{ form.position.label }}</span>{{ form.position }}
+      </label>
+      <label class="field">
+        <span>{{ form.phone.label }}</span>{{ form.phone }}
+      </label>
+      <label class="field">
+        <span>{{ form.role.label }}</span>{{ form.role }}
+      </label>
+      <label class="field">
+        <span>{{ form.status.label }}</span>{{ form.status }}
+      </label>
+    </div>
+    <label class="field">
+      <span>{{ form.note.label }}</span>{{ form.note }}
+    </label>
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">{% svg_icon "check" %} ذخیره تغییرات</button>
+      <button type="button" class="btn" id="pl-modal-close">انصراف</button>
+    </div>
+  </form>
+</div>
+{% endfor %}
+
+{% endblock %}

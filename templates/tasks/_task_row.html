@@ -7,6 +7,8 @@
       {% if t.due_date %}<span class="chip small">{% svg_icon "clock" %}{% jalali_short t.due_date %}</span>{% endif %}
       {% if t.contact %}<span class="chip small">{% svg_icon "user" %}{{ t.contact.full_name }}</span>{% endif %}
       {% if t.deal %}<span class="chip small">{% svg_icon "target" %}{{ t.deal.title }}</span>{% endif %}
+      {% if t.assignee %}<span class="chip small" title="مسئول انجام">{% svg_icon "user" %}{{ t.assignee.profile.display_name|default:t.assignee.username }}</span>{% endif %}
+      {% if t.is_overdue %}<span class="chip small danger">عقب افتاده</span>{% endif %}
     </div>
   </div>
   <span class="badge p-{{ t.priority }}">{{ t.get_priority_display }}</span>

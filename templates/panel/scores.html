@@ -1,0 +1,179 @@
+{% extends "panel/base.html" %}
+{% load ui_tags %}
+
+{% block title %}امتیازها{% endblock %}
+{% block page_title %}امتیازهای فرایند{% endblock %}
+{% block page_sub %}امتیاز هر مرحله ثبت می‌شود؛ وقتی کارتابل به انتها می‌رسد، میانگین آن‌ها خودکار به امتیاز کل تبدیل می‌شود{% endblock %}
+
+{% block page_actions %}
+<a class="btn btn-sm" href="{% url 'panel:board' %}">{% svg_icon "target" %} بورد کارتابل‌ها</a>
+{% endblock %}
+
+{% block content %}
+
+{# ---------------- رتبه‌بندی اعضا ---------------- #}
+{% if ranking %}
+<div class="card">
+  <div class="card-head">
+    <h2>{% svg_icon "trending-up" %} رتبه‌بندی بر اساس میانگین امتیاز کل فرایند</h2>
+  </div>
+  <div class="card-body tight">
+    <div class="table-wrap">
+      <table class="pl-table">
+        <thead>
+          <tr>
+            <th class="center">#</th><th>عضو</th><th class="center">کارتابل امتیاز‌خورده</th>
+            <th class="center">میانگین امتیاز</th><th class="center">موفق</th><th class="num">ارزش موفق</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in ranking %}
+          <tr>
+            <td class="center"><span class="badge {% if forloop.counter == 1 %}solid{% endif %}">{{ forloop.counter|fa }}</span></td>
+            <td>
+              <span class="cell-user">
+                <span class="avatar">{{ row.user.username|first|upper }}</span>
+                <span>
+                  <strong><a href="{% url 'panel:employee' row.user.profile.pk %}">{{ row.user.get_full_name|default:row.user.username }}</a></strong>
+                </span>
+              </span>
+            </td>
+            <td class="center">{{ row.scored_count|fa }}</td>
+            <td class="center">
+              {% if row.avg_score %}
+              <span class="score-pill {% if row.avg_score >= 7 %}final{% endif %}">{{ row.avg_score|fa }} از ۱۰</span>
+              <span class="bar" style="display:block;margin-top:5px;max-width:120px;margin-inline:auto;">
+                <span class="bar-fill {% if row.avg_score >= 7 %}green{% elif row.avg_score >= 4 %}amber{% else %}red{% endif %}" style="width:{% widthratio row.avg_score 10 100 %}%"></span>
+              </span>
+              {% else %}—{% endif %}
+            </td>
+            <td class="center">{{ row.won_count|fa }}</td>
+            <td class="num">{{ row.won_value|toman_short }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{# ---------------- فیلترها ---------------- #}
+<form method="get" class="toolbar">
+  <select name="owner" class="input" onchange="this.form.submit()">
+    <option value="">همهٔ فروشنده‌ها</option>
+    {% for member in members %}
+    <option value="{{ member.pk }}" {% if selected_owner == member.pk|stringformat:"s" %}selected{% endif %}>
+      {{ member.get_full_name|default:member.username }}
+    </option>
+    {% endfor %}
+  </select>
+  <div class="chip-group">
+    <a class="chip {% if not state %}is-active{% endif %}" href="{% url 'panel:scores' %}">همه</a>
+    <a class="chip {% if state == 'final' %}is-active{% endif %}" href="?state=final">بسته‌شده</a>
+    <a class="chip {% if state == 'scored' %}is-active{% endif %}" href="?state=scored">امتیاز‌خورده</a>
+    <a class="chip {% if state == 'unscored' %}is-active{% endif %}" href="?state=unscored">بدون امتیاز</a>
+  </div>
+  {% if unscored_count %}<span class="badge amber">{{ unscored_count|fa }} کارتابل بسته بدون امتیاز</span>{% endif %}
+</form>
+
+{# ---------------- جدول کارتابل‌ها و امتیازها ---------------- #}
+<div class="card">
+  <div class="card-head">
+    <h2>{% svg_icon "target" %} روند امتیاز هر کارتابل</h2>
+    <span class="muted small">{{ deals|length }} کارتابل</span>
+  </div>
+  <div class="card-body tight">
+    {% if deals %}
+    <div class="table-wrap">
+      <table class="pl-table">
+        <thead>
+          <tr>
+            <th>کارتابل</th><th>فروشنده</th><th class="center">مرحله</th>
+            <th>امتیاز مراحل</th><th class="center">امتیاز کل (خودکار)</th><th class="center">ثبت امتیاز</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for deal in deals %}
+          <tr>
+            <td>
+              <strong>{{ deal.title }}</strong>
+              {% if deal.company %}<br><span class="muted small">{{ deal.company.name }}</span>{% endif %}
+            </td>
+            <td>
+              {% if deal.owner %}{{ deal.owner.get_full_name|default:deal.owner.username }}
+              {% else %}<span class="badge amber">بدون مسئول</span>{% endif %}
+            </td>
+            <td class="center"><span class="badge">{{ deal.get_stage_display }}</span></td>
+            <td>
+              {% if deal.scored_stages %}
+                {% for score in deal.scored_stages %}
+                <span class="badge blue" title="{% if score.note %}{{ score.note }}{% endif %}">
+                  {{ score.get_stage_display }}: {{ score.score|fa }}
+                </span>
+                {% endfor %}
+                {% if deal.process_score %}<br><span class="muted small">میانگین فعلی: {{ deal.process_score|fa }}</span>{% endif %}
+              {% else %}
+                <span class="muted small">امتیازی ثبت نشده</span>
+              {% endif %}
+            </td>
+            <td class="center">
+              {% if deal.final_score %}
+              <span class="score-pill final">{{ deal.final_score|fa }} از ۱۰</span>
+              <div class="bar" style="max-width:110px;margin:5px auto 0;">
+                <span class="bar-fill {% if deal.final_score >= 7 %}green{% elif deal.final_score >= 4 %}amber{% else %}red{% endif %}" style="width:{% widthratio deal.final_score 10 100 %}%"></span>
+              </div>
+              {% elif deal.is_final %}
+              <span class="badge amber">بسته شده — امتیاز ندارد</span>
+              {% else %}
+              <span class="muted small">فرایند جاری</span>
+              {% endif %}
+            </td>
+            <td class="center">
+              <details>
+                <summary class="btn btn-sm">امتیاز بدهید</summary>
+                <form method="post" action="{% url 'panel:score' deal.pk %}" style="margin-top:8px;min-width:230px;text-align:right;">
+                  {% csrf_token %}
+                  <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                  <label class="field">
+                    <span class="small">{{ deal.score_form.stage.label }}</span>
+                    {{ deal.score_form.stage }}
+                  </label>
+                  <label class="field">
+                    <span class="small">{{ deal.score_form.score.label }}</span>
+                    {{ deal.score_form.score }}
+                  </label>
+                  <label class="field">
+                    <span class="small">{{ deal.score_form.note.label }}</span>
+                    {{ deal.score_form.note }}
+                  </label>
+                  <button type="submit" class="btn btn-sm btn-primary btn-block">{% svg_icon "check" %} ثبت</button>
+                </form>
+              </details>
+              {% if deal.scored_stages %}
+              <div style="margin-top:6px;display:flex;flex-direction:column;gap:3px;">
+                {% for score in deal.scored_stages %}
+                <form method="post" action="{% url 'panel:score-delete' deal.pk score.pk %}" data-confirm="این امتیاز حذف شود؟">
+                  {% csrf_token %}
+                  <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                  <button type="submit" class="btn btn-sm btn-ghost">{% svg_icon "trash" %} حذف {{ score.get_stage_display }}</button>
+                </form>
+                {% endfor %}
+              </div>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty">
+      {% svg_icon "trending-up" %}
+      <p>کارتابلی با این فیلتر پیدا نشد.</p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+{% endblock %}

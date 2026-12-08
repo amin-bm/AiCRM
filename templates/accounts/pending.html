@@ -1,0 +1,65 @@
+{% load static ui_tags %}<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>در انتظار تأیید | AiCRM</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%3E%3Cpath%20fill='%23a855f7'%20d='M12%202l2.3%207.7L22%2012l-7.7%202.3L12%2022l-2.3-7.7L2%2012l7.7-2.3L12%202z'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body class="auth-body">
+  <div class="bg-blob blob-1" aria-hidden="true"></div>
+  <div class="bg-blob blob-2" aria-hidden="true"></div>
+  <div class="bg-blob blob-3" aria-hidden="true"></div>
+
+  <div class="auth-wrap" style="width:min(480px, calc(100% - 32px));">
+    <div class="auth-card">
+      <div class="auth-logo">{% svg_icon "clock" %}</div>
+      <h1>در انتظار تأیید مدیر</h1>
+      <p>حساب شما ساخته شد، اما هنوز توسط مدیر/صاحب شرکت تأیید نشده است. کد عضویت زیر را به مدیر بدهید تا دسترسی‌تان فعال شود.</p>
+
+      {% if profile.join_code %}
+      <div class="join-code-box">
+        <span class="small muted">کد عضویت شما</span>
+        <strong class="join-code">{{ profile.formatted_code }}</strong>
+        <button type="button" class="btn btn-ghost btn-sm" data-copy="{{ profile.join_code }}">کپی کد</button>
+      </div>
+      {% else %}
+      <div class="auth-error">کد عضویت شما ساخته نشده است؛ با مدیر شرکت تماس بگیرید.</div>
+      {% endif %}
+
+      <div class="pending-steps">
+        <div class="pending-step"><span class="step-no">۱</span><span>کد بالا را برای مدیر شرکت ارسال کنید.</span></div>
+        <div class="pending-step"><span class="step-no">۲</span><span>مدیر کد را در «پنل مدیریت ← کارمندان و دسترسی» ثبت می‌کند.</span></div>
+        <div class="pending-step"><span class="step-no">۳</span><span>پس از تأیید، دسترسی شما به پنل فروشنده فعال می‌شود.</span></div>
+      </div>
+
+      {% if profile.status == 'blocked' %}
+      <div class="auth-error">دسترسی حساب شما توسط مدیر غیرفعال شده است؛ برای فعال‌سازی مجدد با او تماس بگیرید.</div>
+      {% endif %}
+
+      <form method="post" action="{% url 'logout' %}" style="margin-top:20px;">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-ghost btn-block">{% svg_icon "log-out" %} خروج از حساب</button>
+      </form>
+
+      <p class="small muted" style="margin-top:14px;">
+        {% if profile.position %}سمت: {{ profile.position }} · {% endif %}{{ profile.user.username }}
+      </p>
+    </div>
+  </div>
+
+  <script>
+    document.addEventListener('click', function (event) {
+      var copy = event.target.closest('[data-copy]');
+      if (!copy) return;
+      if (navigator.clipboard) navigator.clipboard.writeText(copy.getAttribute('data-copy'));
+      var old = copy.textContent;
+      copy.textContent = 'کپی شد ✓';
+      setTimeout(function () { copy.textContent = old; }, 1400);
+    });
+  </script>
+</body>
+</html>

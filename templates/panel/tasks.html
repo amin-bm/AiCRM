@@ -1,0 +1,120 @@
+{% extends "panel/base.html" %}
+{% load ui_tags %}
+
+{% block title %}وظایف تیم{% endblock %}
+{% block page_title %}وظایف تیم{% endblock %}
+{% block page_sub %}ایجاد وظیفه برای کارمندها، انتقال وظیفه بین اعضا و ثبت نظر روی هر وظیفه{% endblock %}
+
+{% block page_actions %}
+<button type="button" class="btn btn-primary btn-sm" data-modal-open data-modal-target="#new-task-form" data-modal-title="تعریف وظیفه تازه">
+  {% svg_icon "plus" %} وظیفه جدید
+</button>
+{% endblock %}
+
+{% block content %}
+
+{# ---------------- فرم تعریف وظیفه (مودال) ---------------- #}
+<div hidden id="new-task-form">
+  <form method="post" action="{% url 'panel:task-create' %}">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+    <label class="field">
+      <span>{{ form.title.label }}</span>
+      {{ form.title }}
+      {% if form.title.errors %}<ul class="errorlist">{% for e in form.title.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+    </label>
+    <div class="form-grid">
+      <label class="field">
+        <span>{{ form.assignee.label }}</span>
+        {{ form.assignee }}
+        <span class="helptext">اگر خالی بماند، وظیفه بین تیم تقسیم می‌شود.</span>
+      </label>
+      <label class="field">
+        <span>{{ form.due_date.label }}</span>
+        {{ form.due_date }}
+      </label>
+      <label class="field">
+        <span>{{ form.priority.label }}</span>
+        {{ form.priority }}
+      </label>
+      <label class="field">
+        <span>{{ form.contact.label }}</span>
+        {{ form.contact }}
+      </label>
+      <label class="field">
+        <span>{{ form.deal.label }}</span>
+        {{ form.deal }}
+      </label>
+    </div>
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">{% svg_icon "check" %} ثبت وظیفه</button>
+      <button type="button" class="btn" id="pl-modal-close">انصراف</button>
+    </div>
+  </form>
+</div>
+
+{# ---------------- فیلترها ---------------- #}
+<form method="get" class="toolbar">
+  <select name="assignee" class="input" onchange="this.form.submit()">
+    <option value="">همهٔ اعضا</option>
+    {% for member in members %}
+    <option value="{{ member.pk }}" {% if selected_assignee == member.pk|stringformat:"s" %}selected{% endif %}>
+      {{ member.get_full_name|default:member.username }}
+    </option>
+    {% endfor %}
+  </select>
+  <div class="chip-group">
+    <a class="chip {% if not state %}is-active{% endif %}" href="{% url 'panel:tasks' %}">همه ({{ counts.overdue|add:counts.today|add:counts.upcoming|add:counts.later|add:counts.done|fa }})</a>
+    <a class="chip {% if state == 'open' %}is-active{% endif %}" href="?state=open">باز</a>
+    <a class="chip {% if state == 'done' %}is-active{% endif %}" href="?state=done">انجام‌شده</a>
+  </div>
+  <span class="badge red">{{ counts.overdue|fa }} عقب‌افتاده</span>
+  <span class="badge amber">{{ counts.today|fa }} امروز</span>
+  <span class="badge blue">{{ counts.upcoming|fa }} پیش‌رو</span>
+  <span class="badge green">{{ counts.done|fa }} انجام‌شده</span>
+</form>
+
+<div class="card">
+  <div class="card-head">
+    <h2>{% svg_icon "clock" %} عقب‌افتاده</h2>
+    <span class="muted small">{{ counts.overdue|fa }} مورد — نیاز به پیگیری فوری</span>
+  </div>
+  <div class="card-body tight">
+    {% include "panel/_task_rows.html" with rows=groups.overdue %}
+  </div>
+</div>
+
+<div class="pl-grid two">
+  <div class="card">
+    <div class="card-head">
+      <h2>{% svg_icon "calendar" %} سررسید امروز</h2>
+      <span class="muted small">{{ counts.today|fa }} مورد</span>
+    </div>
+    <div class="card-body tight">
+      {% include "panel/_task_rows.html" with rows=groups.today %}
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <h2>{% svg_icon "calendar" %} پیش‌رو و بدون سررسید</h2>
+      <span class="muted small">{{ counts.upcoming|add:counts.later|fa }} مورد</span>
+    </div>
+    <div class="card-body tight">
+      {% include "panel/_task_rows.html" with rows=groups.upcoming %}
+      {% include "panel/_task_rows.html" with rows=groups.later %}
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <h2>{% svg_icon "check-circle" %} انجام‌شده</h2>
+    <span class="muted small">{{ counts.done|fa }} مورد</span>
+  </div>
+  <div class="card-body tight">
+    {% include "panel/_task_rows.html" with rows=groups.done %}
+  </div>
+</div>
+
+{% endblock %}
