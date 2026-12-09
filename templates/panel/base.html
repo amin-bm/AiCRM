@@ -9,6 +9,7 @@
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css">
   <link rel="stylesheet" href="{% static 'css/panel.css' %}">
+  <link rel="stylesheet" href="{% static 'css/jalali.css' %}">
   {% block extra_head %}{% endblock %}
 </head>
 <body class="pl-body">
@@ -102,6 +103,7 @@
     </div>
   </div>
 
+  <script src="{% static 'js/jalali-date.js' %}"></script>
   <script src="{% static 'js/panel.js' %}"></script>
   {% block extra_js %}{% endblock %}
 </body>

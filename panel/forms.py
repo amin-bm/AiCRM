@@ -2,6 +2,7 @@
 from django import forms
 
 from accounts.scoping import assignable_members
+from core.jalali import JalaliDateField
 from deals.models import Deal, DealScore
 from tasks.models import Task, TaskComment
 
@@ -76,10 +77,12 @@ class TaskCommentForm(forms.ModelForm):
 class PanelTaskForm(forms.ModelForm):
     """وظیفه‌ای که مدیر برای کارمندی ایجاد می‌کند."""
 
+    # ورودی شمسی: مدیر «۱۴۰۵/۰۹/۱۷» می‌بیند و می‌نویسد، دیتابیس میلادی می‌گیرد.
+    due_date = JalaliDateField(label='سررسید', required=False)
+
     class Meta:
         model = Task
         fields = ('title', 'due_date', 'priority', 'assignee', 'contact', 'deal')
-        widgets = {'due_date': forms.DateInput(attrs={'type': 'date', 'class': 'input'})}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

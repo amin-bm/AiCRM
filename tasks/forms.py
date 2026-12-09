@@ -1,5 +1,6 @@
 from django import forms
 
+from core.jalali import JalaliDateField
 from .models import Task
 
 
@@ -11,11 +12,12 @@ class TaskForm(forms.ModelForm):
         required=False,
         queryset=None,  # در __init__ پر می‌شود
     )
+    # ورودی شمسی: کاربر «۱۴۰۵/۰۹/۱۷» می‌بیند و می‌نویسد، دیتابیس میلادی می‌گیرد.
+    due_date = JalaliDateField(label='سررسید', required=False)
 
     class Meta:
         model = Task
         fields = ['title', 'due_date', 'priority', 'contact', 'deal']
-        widgets = {'due_date': forms.DateInput(attrs={'type': 'date'})}
 
     def __init__(self, *args, user=None, deal_queryset=None, **kwargs):
         """deal_queryset: کارتابل‌هایی که کاربر مجاز به دیدنشان است."""

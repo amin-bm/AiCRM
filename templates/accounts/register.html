@@ -30,7 +30,7 @@
         <div class="field">
           <span>{{ form.role.label }} <b style="color:#f87171;">*</b></span>
           <div class="role-grid">
-            {% for value, label in form.role.choices %}
+            {% for value, label in form.role.field.choices %}
             <label class="role-card">
               <input type="radio" name="role" value="{{ value }}" required
                      {% if form.data.role == value %}checked{% elif not form.data.role and form.role.value == value %}checked{% endif %}>

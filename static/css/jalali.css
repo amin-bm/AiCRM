@@ -1,0 +1,237 @@
+/* ============================================================
+   jalali.css — ورودی تاریخ شمسی (core/jalali.py + js/jalali-date.js)
+
+   استایل فیلد تاریخ و پاپ‌آپ تقویم. هر دو تم پشتیبانی می‌شود:
+   تم تیرهٔ اپلیکیشن (پیش‌فرض) و تم روشن پنل مدیریت (.pl-body).
+   ============================================================ */
+
+/* ---------------- فیلد تاریخ ---------------- */
+
+.jdp {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  position: relative;
+}
+
+/* روی .field input و .input پیشینة تم می‌نشیند */
+.jdp > .jdp-input {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+
+.jdp-toggle {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--border, rgba(255, 255, 255, .12));
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted, #8e96ad);
+  cursor: pointer;
+  transition: color .15s, border-color .15s;
+}
+
+.jdp-toggle:hover {
+  color: var(--accent-2, #a855f7);
+  border-color: var(--border-strong, rgba(255, 255, 255, .25));
+}
+
+.jdp-toggle svg { display: block; }
+
+.jdp-input.jdp-invalid {
+  border-color: var(--red, #f87171);
+  box-shadow: 0 0 0 3px rgba(248, 113, 113, .16);
+}
+
+/* ---------------- پاپ‌آپ تقویم ---------------- */
+
+.jdp-pop {
+  --jdp-bg: #121a33;
+  --jdp-fg: #e9edf9;
+  --jdp-dim: #8e96ad;
+  --jdp-line: rgba(255, 255, 255, .10);
+  --jdp-hover: rgba(255, 255, 255, .07);
+  --jdp-accent: #8b5cf6;
+  --jdp-on-accent: #fff;
+  --jdp-today: #c084fc;
+  --jdp-weekend: #f87171;
+  --jdp-shadow: 0 18px 44px rgba(0, 0, 0, .5);
+
+  position: fixed;
+  z-index: 300; /* بالای مودال (۱۰۰) و توست (۲۰۰) */
+  width: 274px;
+  max-width: calc(100vw - 16px);
+  padding: 10px;
+  border: 1px solid var(--jdp-line);
+  border-radius: 14px;
+  background: var(--jdp-bg);
+  color: var(--jdp-fg);
+  box-shadow: var(--jdp-shadow);
+  font-family: inherit;
+  font-size: 13px;
+  animation: jdp-in .13s ease-out;
+}
+
+.jdp-pop[hidden] { display: none; }
+
+@keyframes jdp-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: none; }
+}
+
+.jdp-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: 8px;
+}
+
+.jdp-title {
+  flex: 1;
+  text-align: center;
+  font-weight: 700;
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+
+.jdp-nav {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--jdp-dim);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background .15s, color .15s;
+}
+
+.jdp-nav:hover {
+  background: var(--jdp-hover);
+  color: var(--jdp-fg);
+}
+
+.jdp-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+
+.jdp-week { margin-bottom: 4px; }
+
+.jdp-weekday {
+  padding: 4px 0;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--jdp-dim);
+}
+
+.jdp-weekend { color: var(--jdp-weekend); }
+
+.jdp-day,
+.jdp-blank {
+  height: 32px;
+  border-radius: 9px;
+}
+
+.jdp-day {
+  border: 0;
+  background: transparent;
+  color: var(--jdp-fg);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: background .12s, color .12s;
+}
+
+.jdp-day:hover { background: var(--jdp-hover); }
+
+.jdp-today {
+  color: var(--jdp-today);
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px var(--jdp-today);
+}
+
+.jdp-selected,
+.jdp-selected:hover {
+  background: var(--jdp-accent);
+  color: var(--jdp-on-accent);
+  font-weight: 700;
+  box-shadow: none;
+}
+
+.jdp-foot {
+  display: flex;
+  gap: 6px;
+  margin-top: 9px;
+  padding-top: 9px;
+  border-top: 1px solid var(--jdp-line);
+}
+
+.jdp-foot-btn {
+  flex: 1;
+  padding: 6px 8px;
+  border: 1px solid var(--jdp-line);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--jdp-fg);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background .15s, border-color .15s, color .15s;
+}
+
+.jdp-foot-btn:hover {
+  background: var(--jdp-hover);
+  border-color: var(--jdp-accent);
+}
+
+.jdp-clear { color: var(--jdp-dim); }
+.jdp-clear:hover { color: var(--jdp-weekend); }
+
+/* ---------------- تم روشنِ پنل مدیریت ---------------- */
+
+.pl-body .jdp-toggle {
+  border-color: var(--pl-border-2);
+  color: var(--pl-muted);
+}
+
+.pl-body .jdp-toggle:hover {
+  border-color: var(--pl-accent);
+  color: var(--pl-accent);
+}
+
+.pl-body .jdp-input.jdp-invalid {
+  border-color: var(--pl-red);
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, .12);
+}
+
+.pl-body .jdp-pop {
+  --jdp-bg: #fff;
+  --jdp-fg: #16203a;
+  --jdp-dim: #6b7691;
+  --jdp-line: #e4e8f1;
+  --jdp-hover: #f1f4fb;
+  --jdp-accent: #4f46e5;
+  --jdp-on-accent: #fff;
+  --jdp-today: #4f46e5;
+  --jdp-weekend: #dc2626;
+  --jdp-shadow: 0 18px 44px rgba(19, 27, 51, .18);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jdp-pop { animation: none; }
+}

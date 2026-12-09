@@ -1,5 +1,6 @@
 from django import forms
 
+from core.jalali import JalaliDateField
 from .models import Deal
 
 
@@ -11,12 +12,13 @@ class DealForm(forms.ModelForm):
         required=False,
         queryset=None,  # در __init__ پر می‌شود
     )
+    # ورودی شمسی: کاربر «۱۴۰۵/۰۹/۱۷» می‌بیند و می‌نویسد، دیتابیس میلادی می‌گیرد.
+    expected_close = JalaliDateField(label='تاریخ بسته‌شدن مورد انتظار', required=False)
 
     class Meta:
         model = Deal
         fields = ['title', 'company', 'contact', 'value', 'stage', 'expected_close', 'notes']
         widgets = {
-            'expected_close': forms.DateInput(attrs={'type': 'date'}),
             'notes': forms.Textarea(attrs={'rows': 3}),
         }
 
