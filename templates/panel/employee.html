@@ -20,37 +20,37 @@
 {# ---------------- آمار ---------------- #}
 <div class="kpi-grid">
   <div class="kpi blue">
-    <div class="kpi-label">{% svg_icon "target" %} کارتابل باز</div>
+    <div class="kpi-top"><span class="kpi-label">کارتابل باز</span><span class="kpi-ic">{% svg_icon "target" %}</span></div>
     <div class="kpi-value">{{ stats.open_count|fa }}</div>
     <div class="kpi-meta">ارزش: {{ stats.open_value|toman_short }}</div>
   </div>
   <div class="kpi green">
-    <div class="kpi-label">{% svg_icon "check-circle" %} معاملات موفق</div>
+    <div class="kpi-top"><span class="kpi-label">معاملات موفق</span><span class="kpi-ic">{% svg_icon "check-circle" %}</span></div>
     <div class="kpi-value">{{ stats.won_count|fa }}</div>
     <div class="kpi-meta up">{{ stats.won_value|toman_short }}</div>
   </div>
   <div class="kpi red">
-    <div class="kpi-label">{% svg_icon "x" %} ازدست‌رفته</div>
+    <div class="kpi-top"><span class="kpi-label">ازدست‌رفته</span><span class="kpi-ic">{% svg_icon "x" %}</span></div>
     <div class="kpi-value">{{ stats.lost_count|fa }}</div>
     <div class="kpi-meta">از {{ stats.deals_total|fa }} کارتابل</div>
   </div>
   <div class="kpi purple">
-    <div class="kpi-label">{% svg_icon "trending-up" %} میانگین امتیاز نهایی</div>
+    <div class="kpi-top"><span class="kpi-label">میانگین امتیاز نهایی</span><span class="kpi-ic">{% svg_icon "trending-up" %}</span></div>
     <div class="kpi-value">{% if stats.avg_score %}{{ stats.avg_score|fa }}<small> از ۱۰</small>{% else %}—{% endif %}</div>
     <div class="kpi-meta">{{ stats.scored_count|fa }} کارتابل امتیاز‌خورده</div>
   </div>
   <div class="kpi amber">
-    <div class="kpi-label">{% svg_icon "check-square" %} پیشرفت وظایف</div>
+    <div class="kpi-top"><span class="kpi-label">پیشرفت وظایف</span><span class="kpi-ic">{% svg_icon "check-square" %}</span></div>
     <div class="kpi-value">{{ stats.progress|fa }}٪</div>
     <div class="kpi-meta">
-      <span class="bar" style="display:block;margin-top:5px;">
+      <span class="bar" style="flex:1;">
         <span class="bar-fill {% if stats.progress >= 70 %}green{% elif stats.progress >= 40 %}amber{% else %}red{% endif %}" style="width:{{ stats.progress }}%"></span>
       </span>
       {{ stats.tasks_done|fa }} از {{ stats.tasks_total|fa }}
     </div>
   </div>
   <div class="kpi">
-    <div class="kpi-label">{% svg_icon "clock" %} عقب‌افتاده</div>
+    <div class="kpi-top"><span class="kpi-label">عقب‌افتاده</span><span class="kpi-ic">{% svg_icon "clock" %}</span></div>
     <div class="kpi-value">{{ stats.tasks_overdue|fa }}</div>
     <div class="kpi-meta {% if stats.tasks_overdue %}down{% else %}up{% endif %}">وظیفه با سررسید گذشته</div>
   </div>

@@ -22,6 +22,7 @@
         <strong>AiCRM</strong>
         <span>پنل مدیریت شرکت</span>
       </span>
+      <button type="button" class="pl-side-close" id="pl-side-close" aria-label="بستن منو">{% svg_icon "x" %}</button>
     </div>
 
     <nav class="pl-nav" aria-label="ناوبری پنل مدیریت">
@@ -69,10 +70,12 @@
     </div>
   </aside>
 
+  <div class="pl-backdrop" id="pl-backdrop" aria-hidden="true"></div>
+
   {# ---------------- ستون اصلی ---------------- #}
   <div class="pl-main">
     <header class="pl-top">
-      <button type="button" class="pl-burger" id="pl-burger" aria-label="منو">☰</button>
+      <button type="button" class="pl-burger" id="pl-burger" aria-label="باز کردن منو" aria-controls="pl-side" aria-expanded="false">{% svg_icon "menu" %}</button>
       <div>
         <h1 class="pl-title">{% block page_title %}داشبورد مدیریت{% endblock %}</h1>
         <p class="pl-sub">{% block page_sub %}{% endblock %}</p>

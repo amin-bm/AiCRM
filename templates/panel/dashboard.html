@@ -15,7 +15,7 @@
 {# ---------------- KPI ها ---------------- #}
 <div class="kpi-grid">
   <div class="kpi">
-    <div class="kpi-label">{% svg_icon "users" %} کارمندای فعال</div>
+    <div class="kpi-top"><span class="kpi-label">کارمندای فعال</span><span class="kpi-ic">{% svg_icon "users" %}</span></div>
     <div class="kpi-value">{{ kpis.team_size|fa }}</div>
     <div class="kpi-meta">
       {% if kpis.pending %}<span class="badge amber">{{ kpis.pending|fa }} در انتظار تأیید</span>{% endif %}
@@ -25,19 +25,19 @@
   </div>
 
   <div class="kpi blue">
-    <div class="kpi-label">{% svg_icon "target" %} کارتابل‌های باز</div>
+    <div class="kpi-top"><span class="kpi-label">کارتابل‌های باز</span><span class="kpi-ic">{% svg_icon "target" %}</span></div>
     <div class="kpi-value">{{ kpis.total_deals|fa }}</div>
     <div class="kpi-meta">ارزش در جریان: {{ kpis.open_value|toman_short }}</div>
   </div>
 
   <div class="kpi green">
-    <div class="kpi-label">{% svg_icon "check-circle" %} معاملات موفق</div>
+    <div class="kpi-top"><span class="kpi-label">معاملات موفق</span><span class="kpi-ic">{% svg_icon "check-circle" %}</span></div>
     <div class="kpi-value">{{ kpis.won_value|toman_short }}</div>
     <div class="kpi-meta up">نرخ موفقیت {{ kpis.win_rate|fa }}٪</div>
   </div>
 
   <div class="kpi purple">
-    <div class="kpi-label">{% svg_icon "trending-up" %} میانگین امتیاز کل فرایند</div>
+    <div class="kpi-top"><span class="kpi-label">میانگین امتیاز کل فرایند</span><span class="kpi-ic">{% svg_icon "trending-up" %}</span></div>
     <div class="kpi-value">
       {% if kpis.avg_final %}{{ kpis.avg_final|fa }}<small> از ۱۰</small>{% else %}—{% endif %}
     </div>
@@ -47,13 +47,13 @@
   </div>
 
   <div class="kpi amber">
-    <div class="kpi-label">{% svg_icon "check-square" %} وظایف باز تیم</div>
+    <div class="kpi-top"><span class="kpi-label">وظایف باز تیم</span><span class="kpi-ic">{% svg_icon "check-square" %}</span></div>
     <div class="kpi-value">{{ kpis.tasks_open|fa }}</div>
     <div class="kpi-meta">{{ kpis.tasks_done|fa }} انجام‌شده</div>
   </div>
 
   <div class="kpi red">
-    <div class="kpi-label">{% svg_icon "clock" %} وظایف عقب‌افتاده</div>
+    <div class="kpi-top"><span class="kpi-label">وظایف عقب‌افتاده</span><span class="kpi-ic">{% svg_icon "clock" %}</span></div>
     <div class="kpi-value">{{ kpis.tasks_overdue|fa }}</div>
     <div class="kpi-meta {% if kpis.tasks_overdue %}down{% else %}up{% endif %}">
       {% if kpis.tasks_overdue %}نیاز به پیگیری فوری{% else %}چیزی عقب نیفتاده{% endif %}
