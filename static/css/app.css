@@ -852,3 +852,19 @@ body.modal-open { overflow: hidden; }
   border-color: rgba(251, 191, 36, 0.45);
   background: rgba(251, 191, 36, 0.12);
 }
+
+/* --- سوییچ شرکت در هدر پنل --- */
+.pl-company-switch { position: relative; display: inline-block; }
+.pl-company-switch > summary { list-style: none; cursor: pointer; }
+.pl-company-switch > summary::-webkit-details-marker { display: none; }
+.pl-company-menu {
+  position: absolute; left: 0; top: calc(100% + 6px); z-index: 60; min-width: 230px;
+  background: var(--pl-surface, #fff); border: 1px solid rgba(148, 163, 184, .3);
+  border-radius: 12px; box-shadow: 0 12px 32px rgba(2, 6, 23, .18); padding: 6px;
+}
+.pl-company-item {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px;
+  border: 0; border-radius: 8px; background: none; cursor: pointer;
+  font: inherit; color: inherit; text-align: start; text-decoration: none;
+}
+.pl-company-item:hover { background: var(--pl-accent-soft, rgba(168, 85, 247, .1)); }

@@ -22,21 +22,27 @@ class DealForm(forms.ModelForm):
             'notes': forms.Textarea(attrs={'rows': 3}),
         }
 
-    def __init__(self, *args, user=None, **kwargs):
+    def __init__(self, *args, user=None, company=None, **kwargs):
         self.user = user
         super().__init__(*args, **kwargs)
-        from accounts.scoping import assignable_members, is_manager
+        from accounts.scoping import assignable_members, is_manager, scoped_choice_qs
         from companies.models import Company
         from contacts.models import Contact
 
-        self.fields['company'].queryset = Company.objects.order_by('name')
+        # فقط شرکت‌های مشتری/مشتریانِ شرکت جاری قابل انتخاب‌اند
+        # (به‌علاوهٔ ردیفِ انتخاب‌شدهٔ همین رکورد، هنگام ویرایش دادهٔ قدیمی).
+        self.fields['company'].queryset = scoped_choice_qs(
+            Company.objects.all(), company, self.instance.company_id
+        ).order_by('name')
         self.fields['company'].required = False
-        self.fields['contact'].queryset = Contact.objects.order_by('first_name', 'last_name')
+        self.fields['contact'].queryset = scoped_choice_qs(
+            Contact.objects.all(), company, self.instance.contact_id
+        ).order_by('first_name', 'last_name')
         self.fields['contact'].required = False
 
-        if user is not None and is_manager(user):
-            # مدیر می‌تواند کارتابل را به هر عضو تیم بسپارد.
-            self.fields['owner'].queryset = assignable_members()
+        if user is not None and is_manager(user, company):
+            # مدیر می‌تواند کارتابل را به هر عضوِ شرکت جاری بسپارد.
+            self.fields['owner'].queryset = assignable_members(company)
         else:
             # کارمند حق واگذاری ندارد؛ فیلد حذف می‌شود تا owner دست‌نخورده بماند.
             self.fields.pop('owner')

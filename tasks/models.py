@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.db import models
 
+from companies.models import Company
 from contacts.models import Contact
 from deals.models import Deal
 
@@ -48,6 +49,17 @@ class Task(models.Model):
         null=True,
         blank=True,
         related_name='created_tasks',
+    )
+    # شرکت مالک وظیفه (تنانت): همان مکانیزم سوییچ شرکتِ هدر.
+    tenant = models.ForeignKey(
+        Company,
+        verbose_name='شرکت مالک (تنانت)',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='tenant_tasks',
+        db_index=True,
+        help_text='شرکتی که این وظیفه متعلق به آن است؛ خالی بودن یعنی استخر مشترک.',
     )
     created_at = models.DateTimeField('تاریخ ثبت', auto_now_add=True)
 

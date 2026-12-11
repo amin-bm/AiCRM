@@ -8,9 +8,12 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from accounts.decorators import manager_required
-from accounts.forms import EmployeeUpdateForm, JoinCodeForm
-from accounts.models import UserProfile, generate_join_code
-from accounts.scoping import assignable_members, is_manager
+from accounts.forms import JoinCodeForm, MembershipUpdateForm
+from accounts.models import CompanyMember, Role, Status, UserProfile, generate_join_code
+from accounts.scoping import (
+    assignable_members, can_manage_member, is_manager, scoped_deals, scoped_members,
+    scoped_tasks,
+)
 from deals.models import Deal, DealScore
 from deals.stages import OPEN_STAGES, STAGE_COLORS
 from tasks.models import Task, TaskComment
@@ -31,11 +34,50 @@ def _back(request, fallback):
     return redirect(fallback)
 
 
-def _member_stats(user):
-    """آمار یک عضو تیم: معاملات، ارزش، امتیاز و پیشرفت وظایف."""
+def _guard_member(request, member):
+    """فقط مدیرِ شرکت جاری حق مدیریت عضویت‌های همان شرکت را دارد."""
+    company = getattr(request, 'active_company', None)
+    if not can_manage_member(request.user, member, company):
+        messages.error(request, f'{member.display_name} عضو شرکت جاری نیست.')
+        return False
+    return True
+
+
+def _guard_deal(request, deal):
+    """کارتابلِ تنانت‌دارِ شرکت دیگر در شرکت جاری قابل مدیریت نیست."""
+    company = getattr(request, 'active_company', None)
+    if company is None:
+        return True  # سوپرکاربر: بدون محدودیت
+    if deal.tenant_id is not None and deal.tenant_id != company.pk:
+        messages.error(request, 'این کارتابل متعلق به شرکت دیگری است.')
+        return False
+    return True
+
+
+def _guard_task(request, task):
+    """وظیفه‌ی تنانت‌دارِ شرکت دیگر در شرکت جاری قابل مدیریت نیست."""
+    company = getattr(request, 'active_company', None)
+    if company is None:
+        return True  # سوپرکاربر: بدون محدودیت
+    if task.tenant_id is not None and task.tenant_id != company.pk:
+        messages.error(request, 'این وظیفه متعلق به شرکت دیگری است.')
+        return False
+    return True
+
+
+def _member_stats(user, company=None):
+    """آمار یک عضو تیم در بستر شرکت (company=None یعنی سوپرکاربر/کل داده).
+
+    ایزولیشن سخت: فقط ردیف‌هایی که tenant آن‌ها دقیقاً «شرکت جاری» است شمرده
+    می‌شوند؛ ردیف بی‌تنانت (دادهٔ قدیمی) فقط برای سوپرکاربر دیده می‌شود تا
+    آمار یک شرکت با شرکت دیگر قاتی نشود.
+    """
     today = timezone.localdate()
     deals = Deal.objects.filter(owner=user)
     tasks = Task.objects.filter(assignee=user)
+    if company is not None:
+        deals = deals.filter(tenant=company)
+        tasks = tasks.filter(tenant=company)
     open_deals = deals.filter(stage__in=OPEN_STAGES)
     won = deals.filter(stage=Deal.Stage.WON)
     scored = deals.filter(final_score__isnull=False)
@@ -64,12 +106,12 @@ def _member_stats(user):
     }
 
 
-def _member_rows(profiles):
-    """ردیف آمار برای هر کارمند (برای جدول عملکرد تیم)."""
+def _member_rows(members, company=None):
+    """ردیف آمار برای هر عضو (جدول عملکرد تیم در شرکت جاری)."""
     rows = []
-    for profile in profiles:
-        row = {'profile': profile}
-        row.update(_member_stats(profile.user))
+    for member in members:
+        row = {'profile': member}
+        row.update(_member_stats(member.user, company))
         rows.append(row)
     rows.sort(key=lambda r: (-r['won_value'], -r['deals_total'], r['profile'].display_name))
     return rows
@@ -120,13 +162,13 @@ def _deal_columns(deals):
 @manager_required
 def panel_dashboard(request):
     today = timezone.localdate()
-    profiles = list(UserProfile.objects.select_related('user').all())
+    profiles = list(scoped_members(request.active_company))
     employees = [p for p in profiles if p.is_employee]
-    pending = [p for p in employees if p.status == UserProfile.Status.PENDING]
-    blocked = [p for p in employees if p.status == UserProfile.Status.BLOCKED]
-    active = [p for p in employees if p.status == UserProfile.Status.ACTIVE]
+    pending = [p for p in employees if p.status == Status.PENDING]
+    blocked = [p for p in employees if p.status == Status.BLOCKED]
+    active = [p for p in employees if p.status == Status.ACTIVE]
 
-    deals = Deal.objects.select_related('owner')
+    deals = scoped_deals(request.active_company).select_related('owner')
     total_deals = deals.count()
     open_value = deals.filter(stage__in=OPEN_STAGES).aggregate(t=Sum('value'))['t'] or 0
     won_count = deals.filter(stage=Deal.Stage.WON).count()
@@ -136,7 +178,7 @@ def panel_dashboard(request):
     avg_final = Decimal(str(avg_final)).quantize(Decimal('0.1')) if avg_final is not None else None
     unscored = deals.filter(stage__in=FINAL, final_score__isnull=True).count()
 
-    tasks = Task.objects.select_related('assignee')
+    tasks = scoped_tasks(request.active_company).select_related('assignee')
     open_tasks = tasks.filter(done=False)
     tasks_open = open_tasks.count()
     tasks_done = tasks.filter(done=True).count()
@@ -158,11 +200,12 @@ def panel_dashboard(request):
             'tasks_done': tasks_done,
             'tasks_overdue': tasks_overdue,
         },
-        'rows': _member_rows(employees),
+        'rows': _member_rows(employees, request.active_company),
         'pipeline': _pipeline(deals),
         'pending_profiles': pending[:6],
         'recent_scores': (
-            DealScore.objects.select_related('deal', 'scored_by')
+            DealScore.objects.filter(deal__in=scoped_deals(request.active_company))
+            .select_related('deal', 'scored_by')
             .order_by('-created_at')[:8]
         ),
         'recent_deals': deals.order_by('-created_at')[:8],
@@ -176,7 +219,7 @@ def panel_dashboard(request):
 
 @manager_required
 def panel_team(request):
-    profiles = UserProfile.objects.select_related('user', 'approved_by').all()
+    profiles = scoped_members(request.active_company).select_related('user', 'company', 'approved_by')
     query = request.GET.get('q', '').strip()
     status = request.GET.get('status', '').strip()
     if query:
@@ -185,20 +228,23 @@ def panel_team(request):
             | Q(user__first_name__icontains=query)
             | Q(user__last_name__icontains=query)
             | Q(position__icontains=query)
-            | Q(join_code__icontains=query)
+            | Q(user__profile__join_code__icontains=query)
         )
-    if status in dict(UserProfile.Status.choices):
+    if status in dict(Status.choices):
         profiles = profiles.filter(status=status)
 
     profiles = list(profiles)
-    stats = {p.user_id: _member_stats(p.user) for p in profiles}
+    stats = {p.user_id: _member_stats(p.user, request.active_company) for p in profiles}
+    for p in profiles:
+        # ستون‌های «کارتابل/وظایف» در جدول، آمارِ بسترِ شرکت جاری را نشان می‌دهند.
+        p.stats = stats[p.user_id]
     return render(request, 'panel/team.html', {
         'active_page': 'team',
         'profiles': profiles,
         'stats': stats,
         'add_form': JoinCodeForm(),
-        'edit_forms': [(p, EmployeeUpdateForm(instance=p)) for p in profiles],
-        'status_choices': UserProfile.Status.choices,
+        'edit_forms': [(p, MembershipUpdateForm(instance=p)) for p in profiles],
+        'status_choices': Status.choices,
         'active_status': status,
         'query': query,
     })
@@ -214,32 +260,41 @@ def team_add(request):
         return redirect('panel:team')
 
     code = form.cleaned_data['code']
-    profile = (
-        UserProfile.objects.select_related('user')
-        .filter(join_code=code, role=UserProfile.Role.EMPLOYEE)
-        .first()
-    )
+    company = request.active_company
+    if company is None:
+        # سوپرکاربر شرکت فعالی ندارد؛ افزودن عضو فقط در بستر یک شرکت معنا دارد.
+        messages.error(request, 'برای افزودن عضو، باید در بستر یک شرکت باشید (شرکتی که مدیرش هستید).')
+        return redirect('panel:team')
+    profile = UserProfile.objects.select_related('user').filter(join_code=code).first()
     if profile is None:
-        messages.error(request, 'این کد عضویت پیدا نشد. مطمئن شوید کارمند آن را درست خوانده باشد.')
-    elif profile.status == UserProfile.Status.ACTIVE:
-        messages.info(request, f'{profile.display_name} قبلاً به تیم اضافه شده است.')
+        messages.error(request, 'این کد اختصاصی پیدا نشد؛ مطمئن شوید کاربر آن را درست خوانده باشد.')
+    elif profile.user.is_superuser:
+        messages.error(request, 'سوپرکاربر نیازی به عضویت در شرکت ندارد.')
+    elif CompanyMember.objects.filter(user=profile.user, company=company).exists():
+        messages.info(request, f'{profile.display_name} قبلاً به این شرکت اضافه شده است.')
     else:
-        profile.approve(request.user)
-        messages.success(request, f'{profile.display_name} به تیم اضافه و تأیید شد.')
+        CompanyMember.objects.create(
+            user=profile.user, company=company,
+            role=form.cleaned_data['role'], status=Status.ACTIVE,
+            approved_by=request.user, approved_at=timezone.now(),
+        )
+        messages.success(request, f'{profile.display_name} به شرکت «{company.name}» اضافه شد.')
     return redirect('panel:team')
 
 
 @manager_required
 @require_POST
 def team_approve(request, pk):
-    profile = get_object_or_404(UserProfile.objects.select_related('user'), pk=pk)
-    if profile.is_manager:
+    member = get_object_or_404(CompanyMember.objects.select_related('user', 'company'), pk=pk)
+    if not _guard_member(request, member):
+        return _back(request, 'panel:team')
+    if member.is_manager:
         messages.error(request, 'نقش مدیر نیازی به تأیید ندارد.')
-    elif profile.status == UserProfile.Status.ACTIVE:
-        messages.info(request, f'{profile.display_name} قبلاً تأیید شده است.')
+    elif member.status == Status.ACTIVE:
+        messages.info(request, f'{member.display_name} قبلاً فعال شده است.')
     else:
-        profile.approve(request.user)
-        messages.success(request, f'{profile.display_name} تأیید شد.')
+        member.approve(request.user)
+        messages.success(request, f'{member.display_name} فعال شد.')
     return _back(request, 'panel:team')
 
 
@@ -247,18 +302,20 @@ def team_approve(request, pk):
 @require_POST
 def team_status(request, pk):
     """غیرفعال/فعال کردن دسترسی یک کارمند."""
-    profile = get_object_or_404(UserProfile.objects.select_related('user'), pk=pk)
-    if profile.user_id == request.user.id:
+    member = get_object_or_404(CompanyMember.objects.select_related('user', 'company'), pk=pk)
+    if not _guard_member(request, member):
+        return _back(request, 'panel:team')
+    if member.user_id == request.user.id:
         messages.error(request, 'نمی‌توانید دسترسی خودتان را غیرفعال کنید.')
         return _back(request, 'panel:team')
-    if profile.status == UserProfile.Status.ACTIVE:
-        profile.status = UserProfile.Status.BLOCKED
-        messages.success(request, f'دسترسی {profile.display_name} غیرفعال شد.')
+    if member.status == Status.ACTIVE:
+        member.status = Status.BLOCKED
+        messages.success(request, f'دسترسی {member.display_name} غیرفعال شد.')
     else:
-        profile.status = UserProfile.Status.ACTIVE
-        profile.approved_by = profile.approved_by or request.user
-        messages.success(request, f'دسترسی {profile.display_name} فعال شد.')
-    profile.save(update_fields=['status', 'approved_by', 'updated_at'])
+        member.status = Status.ACTIVE
+        member.approved_by = member.approved_by or request.user
+        messages.success(request, f'دسترسی {member.display_name} فعال شد.')
+    member.save(update_fields=['status', 'approved_by', 'updated_at'])
     return _back(request, 'panel:team')
 
 
@@ -266,27 +323,29 @@ def team_status(request, pk):
 @require_POST
 def team_regen_code(request, pk):
     """صدور کد عضویت تازه برای کارمند (کد قبلی بی‌اعتبار می‌شود)."""
-    profile = get_object_or_404(UserProfile.objects.select_related('user'), pk=pk)
-    if profile.is_manager:
-        messages.error(request, 'مدیر کد عضویت ندارد.')
+    member = get_object_or_404(CompanyMember.objects.select_related('user', 'company'), pk=pk)
+    if not _guard_member(request, member):
         return _back(request, 'panel:team')
+    profile = member.user.profile
     profile.join_code = generate_join_code()
     profile.save(update_fields=['join_code', 'updated_at'])
-    messages.success(request, f'کد تازه {profile.display_name}: {profile.formatted_code}')
+    messages.success(request, f'کد تازه {member.display_name}: {profile.formatted_code}')
     return _back(request, 'panel:team')
 
 
 @manager_required
 @require_POST
 def team_edit(request, pk):
-    profile = get_object_or_404(UserProfile.objects.select_related('user'), pk=pk)
-    form = EmployeeUpdateForm(request.POST, instance=profile)
+    member = get_object_or_404(CompanyMember.objects.select_related('user', 'company'), pk=pk)
+    if not _guard_member(request, member):
+        return _back(request, 'panel:team')
+    form = MembershipUpdateForm(request.POST, instance=member)
     if form.is_valid():
         updated = form.save(commit=False)
         if updated.user_id == request.user.id and not is_manager(request.user):
-            updated.role = UserProfile.Role.MANAGER
+            updated.role = Role.MANAGER
         updated.save()
-        messages.success(request, f'اطلاعات {profile.display_name} به‌روز شد.')
+        messages.success(request, f'اطلاعات {member.display_name} به‌روز شد.')
     else:
         messages.error(request, 'لطفاً خطاهای فرم را برطرف کنید.')
     return _back(request, 'panel:team')
@@ -295,39 +354,43 @@ def team_edit(request, pk):
 @manager_required
 def panel_employee(request, pk):
     """پرونده یک کارمند: کارتابل‌ها، وظایف، امتیازها و نظرهای مدیر."""
-    profile = get_object_or_404(UserProfile.objects.select_related('user', 'approved_by'), pk=pk)
+    member = get_object_or_404(
+        CompanyMember.objects.select_related('user', 'company', 'approved_by'), pk=pk)
+    if not _guard_member(request, member):
+        return redirect('panel:team')
+    company = member.company
     deals = (
-        Deal.objects.filter(owner=profile.user)
+        Deal.objects.filter(owner=member.user, tenant=company)
         .select_related('company', 'contact')
         .order_by('-created_at')
     )
     tasks = (
-        Task.objects.filter(assignee=profile.user)
+        Task.objects.filter(assignee=member.user, tenant=company)
         .select_related('contact', 'deal')
         .order_by('-done', 'due_date')
     )
     comments = (
-        TaskComment.objects.filter(task__assignee=profile.user)
+        TaskComment.objects.filter(task__assignee=member.user, task__tenant=company)
         .select_related('task', 'author')
         .order_by('-created_at')[:20]
     )
     scores = (
-        DealScore.objects.filter(deal__owner=profile.user)
+        DealScore.objects.filter(deal__owner=member.user, deal__tenant=company)
         .select_related('deal', 'scored_by')
         .order_by('-created_at')[:20]
     )
     for task in tasks:
-        task.assign_form = TaskAssignForm(initial={'assignee': task.assignee_id})
+        task.assign_form = TaskAssignForm(initial={'assignee': task.assignee_id}, company=request.active_company)
 
     return render(request, 'panel/employee.html', {
         'active_page': 'team',
-        'profile': profile,
-        'stats': _member_stats(profile.user),
+        'profile': member,
+        'stats': _member_stats(member.user, company),
         'deals': deals,
         'tasks': tasks,
         'comments': comments,
         'scores': scores,
-        'members': assignable_members(),
+        'members': assignable_members(request.active_company),
         'priorities': list(Task.Priority.choices),
     })
 
@@ -339,7 +402,7 @@ def panel_employee(request, pk):
 def panel_board(request):
     """بورد کل کارتابل‌ها با فیلتر فروشنده + امکان امتیاز و انتقال مسئولیت."""
     owner_id = request.GET.get('owner') or ''
-    deals_qs = Deal.objects.select_related('company', 'contact', 'owner')
+    deals_qs = scoped_deals(request.active_company).select_related('company', 'contact', 'owner')
     if owner_id.isdigit():
         deals_qs = deals_qs.filter(owner_id=int(owner_id))
     deals = list(deals_qs)
@@ -349,12 +412,12 @@ def panel_board(request):
 
     for deal in deals:
         deal.score_form = DealScoreForm(deal=deal, prefix='score')
-        deal.assign_form = DealAssignForm(initial={'owner': deal.owner_id})
+        deal.assign_form = DealAssignForm(initial={'owner': deal.owner_id}, company=request.active_company)
 
     return render(request, 'panel/board.html', {
         'active_page': 'board',
         'columns': _deal_columns(deals),
-        'members': assignable_members(),
+        'members': assignable_members(request.active_company),
         'selected_owner': owner_id,
         'total': len(deals),
         'total_value': sum(d.value for d in deals),
@@ -367,6 +430,8 @@ def panel_board(request):
 def deal_move(request, pk):
     """تغییر جایگاه کارتابل توسط مدیر — حتی از «ناموفق» به مراحل قبلی."""
     deal = get_object_or_404(Deal, pk=pk)
+    if not _guard_deal(request, deal):
+        return _back(request, 'panel:board')
     stage = request.POST.get('stage')
     if stage not in dict(Deal.Stage.choices):
         messages.error(request, 'مرحله انتخاب‌شده معتبر نیست.')
@@ -409,6 +474,8 @@ def _score_post(request):
 def deal_score(request, pk):
     """ثبت/ویرایش امتیاز مدیر به یک مرحله از کارتابل."""
     deal = get_object_or_404(Deal, pk=pk)
+    if not _guard_deal(request, deal):
+        return _back(request, 'panel:board')
     payload = _score_post(request)
     stage = payload.get(f'{SCORE_PREFIX}-stage')
     if stage not in dict(Deal.Stage.choices):
@@ -439,6 +506,8 @@ def deal_score(request, pk):
 @require_POST
 def score_delete(request, pk, score_pk):
     deal = get_object_or_404(Deal, pk=pk)
+    if not _guard_deal(request, deal):
+        return _back(request, 'panel:board')
     score = get_object_or_404(DealScore, pk=score_pk, deal_id=pk)
     label = score.get_stage_display()
     score.delete()
@@ -453,9 +522,11 @@ def score_delete(request, pk, score_pk):
 def deal_assign(request, pk):
     """انتقال مالکیت کارتابل از یک فروشنده به فروشنده دیگر."""
     deal = get_object_or_404(Deal, pk=pk)
-    form = DealAssignForm(request.POST)
+    if not _guard_deal(request, deal):
+        return _back(request, 'panel:board')
+    form = DealAssignForm(request.POST, company=request.active_company)
     if not form.is_valid():
-        messages.error(request, 'فروشنده انتخاب‌شده معتبر نیست.')
+        messages.error(request, 'فروشنده انتخاب‌شده معتبر نیست (باید عضو همین شرکت باشد).')
         return _back(request, 'panel:board')
     owner = form.cleaned_data['owner']
     old = deal.owner
@@ -482,7 +553,7 @@ def panel_tasks(request):
     """همه وظایف تیم با فیلتر کارمند، امکان نظر و انتقال."""
     assignee_id = request.GET.get('assignee') or ''
     state = request.GET.get('state') or ''
-    tasks_qs = Task.objects.select_related('assignee', 'created_by', 'contact', 'deal')
+    tasks_qs = scoped_tasks(request.active_company).select_related('assignee', 'created_by', 'contact', 'deal')
     if assignee_id.isdigit():
         tasks_qs = tasks_qs.filter(assignee_id=int(assignee_id))
     if state == 'open':
@@ -507,16 +578,16 @@ def panel_tasks(request):
 
     for task in tasks:
         task.comment_form = TaskCommentForm()
-        task.assign_form = TaskAssignForm(initial={'assignee': task.assignee_id})
+        task.assign_form = TaskAssignForm(initial={'assignee': task.assignee_id}, company=request.active_company)
 
     return render(request, 'panel/tasks.html', {
         'active_page': 'tasks',
         'groups': groups,
         'counts': {key: len(value) for key, value in groups.items()},
-        'members': assignable_members(),
+        'members': assignable_members(request.active_company),
         'selected_assignee': assignee_id,
         'state': state,
-        'form': PanelTaskForm(),
+        'form': PanelTaskForm(company=request.active_company, deal_queryset=scoped_deals(request.active_company)),
         'priorities': list(Task.Priority.choices),
     })
 
@@ -524,10 +595,11 @@ def panel_tasks(request):
 @manager_required
 def panel_task_create(request):
     if request.method == 'POST':
-        form = PanelTaskForm(request.POST)
+        form = PanelTaskForm(request.POST, deal_queryset=scoped_deals(request.active_company))
         if form.is_valid():
             task = form.save(commit=False)
             task.created_by = request.user
+            task.tenant = getattr(request, 'active_company', None)
             task.save()
             messages.success(request, f'وظیفه «{task.title}» برای {task.assignee or "تیم"} ثبت شد.')
         else:
@@ -540,9 +612,11 @@ def panel_task_create(request):
 def task_assign(request, pk):
     """انتقال وظیفه از یک کارمند به کارمند دیگر."""
     task = get_object_or_404(Task.objects.select_related('assignee'), pk=pk)
-    form = TaskAssignForm(request.POST)
+    if not _guard_task(request, task):
+        return _back(request, 'panel:tasks')
+    form = TaskAssignForm(request.POST, company=request.active_company)
     if not form.is_valid():
-        messages.error(request, 'کارمند انتخاب‌شده معتبر نیست.')
+        messages.error(request, 'کارمند انتخاب‌شده معتبر نیست (باید عضو همین شرکت باشد).')
         return _back(request, 'panel:tasks')
     assignee = form.cleaned_data['assignee']
     old = task.assignee
@@ -562,6 +636,8 @@ def task_assign(request, pk):
 def task_comment(request, pk):
     """ثبت نظر مدیر روی یک وظیفه."""
     task = get_object_or_404(Task, pk=pk)
+    if not _guard_task(request, task):
+        return _back(request, 'panel:tasks')
     form = TaskCommentForm(request.POST)
     if form.is_valid():
         comment = form.save(commit=False)
@@ -582,7 +658,7 @@ def panel_scores(request):
     """جدول امتیازها: روند هر کارتابل و امتیاز نهایی خودکار."""
     owner_id = request.GET.get('owner') or ''
     state = request.GET.get('state') or ''
-    deals_qs = Deal.objects.select_related('owner', 'company').prefetch_related('scores')
+    deals_qs = scoped_deals(request.active_company).select_related('owner', 'company').prefetch_related('scores')
     if owner_id.isdigit():
         deals_qs = deals_qs.filter(owner_id=int(owner_id))
     if state == 'scored':
@@ -594,8 +670,8 @@ def panel_scores(request):
 
     deals = list(deals_qs.order_by('-created_at'))
     ranked = []
-    for member in assignable_members():
-        stats = _member_stats(member)
+    for member in assignable_members(request.active_company):
+        stats = _member_stats(member, request.active_company)
         if stats['scored_count']:
             ranked.append({'user': member, **stats})
     ranked.sort(key=lambda r: (-(r['avg_score'] or 0), -r['won_count']))
@@ -607,7 +683,7 @@ def panel_scores(request):
         'active_page': 'scores',
         'deals': deals,
         'ranking': ranked,
-        'members': assignable_members(),
+        'members': assignable_members(request.active_company),
         'selected_owner': owner_id,
         'state': state,
         'stages': list(Deal.Stage.choices),

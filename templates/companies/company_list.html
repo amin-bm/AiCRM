@@ -40,6 +40,7 @@
     </div>
     <div class="person-info">
       {% if co.city %}<span class="chip">{% svg_icon "map-pin" %}{{ co.city }}</span>{% endif %}
+      {% if co.phone %}<span class="chip">{% svg_icon "phone" %}{{ co.phone }}</span>{% endif %}
       {% if co.website %}<a class="chip link-chip" href="{{ co.website }}" target="_blank" rel="noopener">{% svg_icon "globe" %}وب‌سایت</a>{% endif %}
     </div>
     <div class="person-foot muted small">

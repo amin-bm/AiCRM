@@ -45,6 +45,18 @@ class Deal(models.Model):
         blank=True,
         related_name='owned_deals',
     )
+    # شرکت مالک داده (تنانت): با «سوییچ شرکت» در هدر، فقط کارتابل‌های همین
+    # شرکت (به‌علاوهٔ استخر مشترکِ بدون تنانت) دیده و پیش برده می‌شوند.
+    tenant = models.ForeignKey(
+        Company,
+        verbose_name='شرکت مالک (تنانت)',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='tenant_deals',
+        db_index=True,
+        help_text='شرکتی که این کارتابل متعلق به آن است؛ خالی بودن یعنی استخر مشترک.',
+    )
     value = models.PositiveIntegerField('مبلغ (تومان)', default=0)
     stage = models.CharField('مرحله', max_length=20, choices=Stage.choices, default=Stage.LEAD)
     expected_close = models.DateField('تاریخ بسته‌شدن مورد انتظار', null=True, blank=True)

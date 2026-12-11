@@ -27,18 +27,18 @@ def _group(tasks, today):
 @login_required
 def task_list(request):
     user = request.user
-    allowed = visible_deals(user)
+    allowed = visible_deals(user, request.active_company)
     tasks = list(
-        visible_tasks(user).select_related('contact', 'deal', 'assignee', 'created_by')
+        visible_tasks(user, request.active_company).select_related('contact', 'deal', 'assignee', 'created_by')
     )
     context = _group(tasks, timezone.localdate())
     context.update(
         {
-            'form': TaskForm(user=user, deal_queryset=allowed),
+            'form': TaskForm(user=user, company=request.active_company, deal_queryset=allowed),
             'task_forms': [
-                (t, TaskForm(instance=t, user=user, deal_queryset=allowed)) for t in tasks
+                (t, TaskForm(instance=t, user=user, company=request.active_company, deal_queryset=allowed)) for t in tasks
             ],
-            'manager': is_manager(user),
+            'manager': is_manager(user, request.active_company),
         }
     )
     return render(request, 'tasks/task_list.html', context)
@@ -48,10 +48,11 @@ def task_list(request):
 def task_create(request):
     user = request.user
     if request.method == 'POST':
-        form = TaskForm(request.POST, user=user, deal_queryset=visible_deals(user))
+        form = TaskForm(request.POST, user=user, company=request.active_company, deal_queryset=visible_deals(user, request.active_company))
         if form.is_valid():
             task = form.save(commit=False)
             task.created_by = user
+            task.tenant = request.active_company  # تنانت = شرکت جاری
             if task.assignee_id is None:
                 task.assignee = user
             task.save()
@@ -64,12 +65,12 @@ def task_create(request):
 @login_required
 def task_update(request, pk):
     user = request.user
-    task = get_object_or_404(visible_tasks(user), pk=pk)
-    if not can_manage_task(user, task):
+    task = get_object_or_404(visible_tasks(user, request.active_company), pk=pk)
+    if not can_manage_task(user, task, request.active_company):
         messages.error(request, 'فقط مدیر یا مسئول وظیفه می‌تواند آن را ویرایش کند.')
         return redirect('tasks:list')
     if request.method == 'POST':
-        form = TaskForm(request.POST, instance=task, user=user, deal_queryset=visible_deals(user))
+        form = TaskForm(request.POST, instance=task, user=user, company=request.active_company, deal_queryset=visible_deals(user, request.active_company))
         if form.is_valid():
             form.save()
             messages.success(request, 'وظیفه به‌روزرسانی شد.')
@@ -81,8 +82,8 @@ def task_update(request, pk):
 @login_required
 def task_delete(request, pk):
     user = request.user
-    task = get_object_or_404(visible_tasks(user), pk=pk)
-    if not can_manage_task(user, task):
+    task = get_object_or_404(visible_tasks(user, request.active_company), pk=pk)
+    if not can_manage_task(user, task, request.active_company):
         messages.error(request, 'فقط مدیر یا مسئول وظیفه می‌تواند آن را حذف کند.')
         return redirect('tasks:list')
     if request.method == 'POST':
@@ -95,8 +96,8 @@ def task_delete(request, pk):
 @require_POST
 def task_toggle(request, pk):
     user = request.user
-    task = get_object_or_404(visible_tasks(user), pk=pk)
-    if not can_manage_task(user, task):
+    task = get_object_or_404(visible_tasks(user, request.active_company), pk=pk)
+    if not can_manage_task(user, task, request.active_company):
         return JsonResponse({'ok': False, 'error': 'permission'}, status=403)
     task.done = not task.done
     task.save(update_fields=['done'])

@@ -18,7 +18,11 @@
     <div class="auth-card" style="text-align:start;">
       <div class="auth-logo" style="margin-inline:0;">{% svg_icon "sparkle" %}</div>
       <h1 style="text-align:start;">ثبت‌نام در AiCRM</h1>
-      <p style="text-align:start;">جایگاه خود را در شرکت انتخاب کنید؛ بر همان اساس پنل شما ساخته می‌شود.</p>
+      <p style="text-align:start;">
+        نیازی به انتخاب شرکت نیست! بعد از ثبت‌نام یک <strong>کد اختصاصی</strong> می‌سازید؛
+        آن را به مدیر شرکت‌تان بدهید تا شما را به تیم اضافه کند — یا در صفحهٔ بعد
+        شرکت خودتان را بسازید و مدیر تیم شوید.
+      </p>
 
       {% if form.non_field_errors %}
       <div class="auth-error">{% for error in form.non_field_errors %}{{ error }}{% endfor %}</div>
@@ -26,22 +30,6 @@
 
       <form method="post" action="{% url 'register' %}" novalidate>
         {% csrf_token %}
-
-        <div class="field">
-          <span>{{ form.role.label }} <b style="color:#f87171;">*</b></span>
-          <div class="role-grid">
-            {% for value, label in form.role.field.choices %}
-            <label class="role-card">
-              <input type="radio" name="role" value="{{ value }}" required
-                     {% if form.data.role == value %}checked{% elif not form.data.role and form.role.value == value %}checked{% endif %}>
-              <span class="role-card-body">
-                <strong>{% if value == 'manager' %}{% svg_icon "briefcase" %} مدیر / صاحب شرکت{% else %}{% svg_icon "user" %} کارمند / فروشنده{% endif %}</strong>
-                <small>{% if value == 'manager' %}دسترسی کامل: مشاهدهٔ عملکرد همهٔ کارمندان، تعریف وظیفه، امتیازدهی به کارتابل‌ها و جابه‌جایی جایگاه آن‌ها.{% else %}پنل فروشنده + دریافت کد عضویت یکتایی که باید به مدیر بدهید تا دسترسی‌تان فعال شود.{% endif %}</small>
-              </span>
-            </label>
-            {% endfor %}
-          </div>
-        </div>
 
         <div class="form-row">
           <label class="field"><span>{{ form.first_name.label }}</span>{{ form.first_name }}</label>
@@ -52,29 +40,34 @@
           {% if form.username.errors %}<ul class="err-list">{% for error in form.username.errors %}<li>{{ error }}</li>{% endfor %}</ul>{% endif %}
         </label>
 
-        <div class="form-row">
-          <label class="field"><span>{{ form.position.label }}</span>{{ form.position }}</label>
-          <label class="field"><span>{{ form.phone.label }}</span>{{ form.phone }}</label>
-        </div>
-
         <label class="field"><span>{{ form.email.label }}</span>{{ form.email }}</label>
+        <label class="field"><span>{{ form.phone.label }}</span>{{ form.phone }}</label>
 
-        <div class="form-row">
-          <label class="field"><span>رمز عبور <b style="color:#f87171;">*</b></span>{{ form.password1 }}
-            {% if form.password1.errors %}<ul class="err-list">{% for error in form.password1.errors %}<li>{{ error }}</li>{% endfor %}</ul>{% endif %}
-          </label>
-          <label class="field"><span>تکرار رمز عبور <b style="color:#f87171;">*</b></span>{{ form.password2 }}
-            {% if form.password2.errors %}<ul class="err-list">{% for error in form.password2.errors %}<li>{{ error }}</li>{% endfor %}</ul>{% endif %}
-          </label>
-        </div>
+        <label class="field"><span>{{ form.password1.label }} <b style="color:#f87171;">*</b></span>{{ form.password1 }}
+          {% if form.password1.errors %}<ul class="err-list">{% for error in form.password1.errors %}<li>{{ error }}</li>{% endfor %}</ul>{% endif %}
+        </label>
+        <label class="field"><span>{{ form.password2.label }} <b style="color:#f87171;">*</b></span>{{ form.password2 }}
+          {% if form.password2.errors %}<ul class="err-list">{% for error in form.password2.errors %}<li>{{ error }}</li>{% endfor %}</ul>{% endif %}
+        </label>
 
         <button type="submit" class="btn btn-primary btn-block">{% svg_icon "check" %} ساخت حساب کاربری</button>
       </form>
 
-      <p style="text-align:center;margin:18px 0 0;font-size:13.5px;color:var(--muted);">
-        حساب کاربری دارید؟ <a href="{% url 'login' %}" style="color:#c4b5fd;font-weight:600;">وارد شوید</a>
+      <p class="small muted" style="margin-top:14px;text-align:start;">
+        قبلاً حساب دارید؟ <a href="{% url 'login' %}">ورود</a>
       </p>
     </div>
   </div>
+
+  <script>
+    document.addEventListener('click', function (event) {
+      var copy = event.target.closest('[data-copy]');
+      if (!copy) return;
+      if (navigator.clipboard) navigator.clipboard.writeText(copy.getAttribute('data-copy'));
+      var old = copy.textContent;
+      copy.textContent = 'کپی شد ✓';
+      setTimeout(function () { copy.textContent = old; }, 1400);
+    });
+  </script>
 </body>
 </html>

@@ -1,0 +1,40 @@
+{% load static ui_tags %}<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ساخت شرکت | AiCRM</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%3E%3Cpath%20fill='%23a855f7'%20d='M12%202l2.3%207.7L22%2012l-7.7%202.3L12%2022l-2.3-7.7L2%2012l7.7-2.3L12%202z'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body class="auth-body">
+  <div class="bg-blob blob-1" aria-hidden="true"></div>
+  <div class="bg-blob blob-2" aria-hidden="true"></div>
+  <div class="bg-blob blob-3" aria-hidden="true"></div>
+
+  <div class="auth-wrap" style="width:min(520px, calc(100% - 32px));">
+    <div class="auth-card">
+      <div class="auth-logo">{% svg_icon "briefcase" %}</div>
+      <h1>شرکت جدید</h1>
+      <p class="small muted">با ساخت شرکت جدید، مدیر آن می‌شوید و از منوی هدر می‌توانید بین شرکت‌هایتان سوییچ کنید.</p>
+
+      {% if form.non_field_errors %}
+      <div class="auth-error">{% for error in form.non_field_errors %}{{ error }}{% endfor %}</div>
+      {% endif %}
+      <form method="post" novalidate>
+        {% csrf_token %}
+        <label class="field"><span>{{ form.name.label }} <b style="color:#f87171;">*</b></span>{{ form.name }}
+          {% if form.name.errors %}<ul class="err-list">{% for error in form.name.errors %}<li>{{ error }}</li>{% endfor %}</ul>{% endif %}
+        </label>
+        <div class="form-row">
+          <label class="field"><span>{{ form.industry.label }}</span>{{ form.industry }}</label>
+          <label class="field"><span>{{ form.city.label }}</span>{{ form.city }}</label>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">{% svg_icon "check" %} ساخت شرکت</button>
+      </form>
+
+      <p class="small muted" style="margin-top:14px;"><a href="{% url 'dashboard' %}">← بازگشت به داشبورد</a></p>
+    </div>
+  </div>

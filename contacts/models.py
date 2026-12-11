@@ -17,6 +17,18 @@ class Contact(models.Model):
         blank=True,
         related_name='contacts',
     )
+    # شرکت مالک داده (تنانت): با «سوییچ شرکت» در هدر، فقط مشتریان همین
+    # سازمان دیده و مدیریت می‌شوند. خالی = فقط سوپرکاربر می‌بیند.
+    tenant = models.ForeignKey(
+        Company,
+        verbose_name='شرکت مالک (تنانت)',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='tenant_contacts',
+        db_index=True,
+        help_text='سازمانی که این مشتری را پیگیری می‌کند؛ خالی = فقط سوپرکاربر می‌بیند.',
+    )
     notes = models.TextField('یادداشت', blank=True)
     created_at = models.DateTimeField('تاریخ ثبت', auto_now_add=True)
 

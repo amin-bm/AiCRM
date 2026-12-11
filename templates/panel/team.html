@@ -59,7 +59,8 @@
         <thead>
           <tr>
             <th>عضو</th>
-            <th>سمت / تماس</th>
+            <th>سمت / واحد / تماس</th>
+            <th>شرکت</th>
             <th class="center">وضعیت</th>
             <th>کد عضویت</th>
             <th class="center">کارتابل</th>
@@ -84,7 +85,11 @@
             </td>
             <td>
               {% if profile.position %}{{ profile.position }}{% else %}<span class="muted small">تعیین نشده</span>{% endif %}
+              {% if profile.department %}<br><span class="muted small">{% svg_icon "building" %} {{ profile.department }}</span>{% endif %}
               {% if profile.phone %}<br><span class="muted small">{{ profile.phone }}</span>{% endif %}
+            </td>
+            <td>
+              {% if profile.company %}{{ profile.company.name }}{% else %}<span class="muted small">—</span>{% endif %}
             </td>
             <td class="center">
               {% if profile.status == 'active' %}<span class="badge green">فعال</span>
@@ -99,12 +104,12 @@
             </td>
             <td class="center">
               <a class="btn btn-sm btn-ghost" href="{% url 'panel:board' %}?owner={{ profile.user.pk }}">
-                {{ profile.deal_set.count|fa }}
+                {{ profile.stats.deals_total|fa }}
               </a>
             </td>
             <td class="center">
               <a class="btn btn-sm btn-ghost" href="{% url 'panel:tasks' %}?assignee={{ profile.user.pk }}">
-                {{ profile.assigned_tasks.count|fa }}
+                {{ profile.stats.tasks_total|fa }}
               </a>
             </td>
             <td class="center">
@@ -168,6 +173,9 @@
     <div class="form-grid">
       <label class="field">
         <span>{{ form.position.label }}</span>{{ form.position }}
+      </label>
+      <label class="field">
+        <span>{{ form.department.label }}</span>{{ form.department }}
       </label>
       <label class="field">
         <span>{{ form.phone.label }}</span>{{ form.phone }}

@@ -1,22 +1,28 @@
+# -*- coding: utf-8 -*-
 from functools import wraps
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect
 
+from .scoping import is_manager
+
 
 def manager_required(view_func):
-    """فقط مدیر/صاحب شرکت اجازه دسترسی دارد."""
+    """پنل مدیریت: سوپرکاربر یا مدیرِ فعال در «شرکت جاری».
+
+    نقش به‌ازای شرکت است: کسی که در شرکت A کارمند و در B مدیر است، فقط در
+    بستر شرکت B به پنل دسترسی دارد (با سوییچر هدر بین شرکت‌ها جابه‌جا شود).
+    """
+
     @wraps(view_func)
     @login_required
     def _wrapped(request, *args, **kwargs):
         user = request.user
-        profile = getattr(user, 'profile', None)
-        is_manager = user.is_superuser or bool(profile and profile.is_manager)
-        if not is_manager:
-            messages.error(request, 'این بخش فقط برای مدیر شرکت است.')
+        company = getattr(request, 'active_company', None)
+        if not is_manager(user, company):
+            messages.error(request, 'این بخش فقط برای مدیر شرکت (در شرکت انتخاب‌شده) است.')
             return redirect('dashboard')
-        request.user_profile = profile
         return view_func(request, *args, **kwargs)
 
     return _wrapped

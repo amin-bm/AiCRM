@@ -1,7 +1,7 @@
 """فرم‌های پنل مدیریت."""
 from django import forms
 
-from accounts.scoping import assignable_members
+from accounts.scoping import assignable_members, scoped_choice_qs
 from core.jalali import JalaliDateField
 from deals.models import Deal, DealScore
 from tasks.models import Task, TaskComment
@@ -35,28 +35,28 @@ class DealScoreForm(forms.ModelForm):
 
 
 class DealAssignForm(forms.Form):
-    """انتقال مالکیت کارتابل به فروشنده دیگر."""
+    """انتقال مالکیت کارتابل به فروشنده دیگر (فقط اعضای همان شرکت)."""
 
     owner = forms.ModelChoiceField(
         queryset=None, label='فروشنده مسئول', required=False, empty_label='بدون مسئول (تیم)',
     )
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, company=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['owner'].queryset = assignable_members()
+        self.fields['owner'].queryset = assignable_members(company)
         self.fields['owner'].widget.attrs.update({'class': 'input'})
 
 
 class TaskAssignForm(forms.Form):
-    """انتقال وظیفه از یک کارمند به کارمند دیگر."""
+    """انتقال وظیفه از یک کارمند به کارمند دیگر (فقط اعضای همان شرکت)."""
 
     assignee = forms.ModelChoiceField(
         queryset=None, label='مسئول انجام', required=False, empty_label='بدون مسئول',
     )
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, company=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['assignee'].queryset = assignable_members()
+        self.fields['assignee'].queryset = assignable_members(company)
         self.fields['assignee'].widget.attrs.update({'class': 'input'})
 
 
@@ -84,18 +84,24 @@ class PanelTaskForm(forms.ModelForm):
         model = Task
         fields = ('title', 'due_date', 'priority', 'assignee', 'contact', 'deal')
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, company=None, deal_queryset=None, **kwargs):
+        """company: برای محدودکردن لیست اعضا به شرکت جاری.
+        deal_queryset: کارتابل‌های مجازِ همان شرکت."""
         super().__init__(*args, **kwargs)
         from contacts.models import Contact
 
         self.fields['title'].widget.attrs.update({'class': 'input'})
+        # فقط مشتریان شرکت جاری قابل انتخاب‌اند (+ انتخاب‌شدهٔ همین رکورد هنگام ویرایش).
+        self.fields['contact'].queryset = scoped_choice_qs(
+            Contact.objects.all(), company, self.instance.contact_id
+        ).order_by('first_name', 'last_name')
         self.fields['priority'].widget.attrs.update({'class': 'input'})
-        self.fields['assignee'].queryset = assignable_members()
+        self.fields['assignee'].queryset = assignable_members(company)
         self.fields['assignee'].required = False
         self.fields['assignee'].widget.attrs.update({'class': 'input'})
-        self.fields['contact'].queryset = Contact.objects.order_by('first_name', 'last_name')
         self.fields['contact'].required = False
         self.fields['contact'].widget.attrs.update({'class': 'input'})
-        self.fields['deal'].queryset = Deal.objects.order_by('-created_at')
+        deals = deal_queryset if deal_queryset is not None else Deal.objects.all()
+        self.fields['deal'].queryset = deals.order_by('-created_at')
         self.fields['deal'].required = False
         self.fields['deal'].widget.attrs.update({'class': 'input'})

@@ -1,80 +1,80 @@
+# -*- coding: utf-8 -*-
+"""فرم‌های حساب کاربری.
+
+ثبت‌نام عمداً «بدون شرکت» است: هیچ نام/لیستی از شرکت‌ها اینجا وجود ندارد
+(حریم خصوصی شرکت‌ها). هر کاربر کد اختصاصی می‌گیرد و مدیر شرکت با همان کد،
+کاربر را به تیمش اضافه می‌کند (view ``team_add`` در پنل).
+"""
+import re
+
 from django import forms
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
 
-from .models import UserProfile
+from companies.models import Company
+
+from .models import CompanyMember, Role
 
 
 class RegistrationForm(UserCreationForm):
-    """فرم ثبت‌نام با انتخاب جایگاه: مدیر یا کارمند."""
+    """ثبت‌نام سادهٔ همه (مدیر/کارمند بعداً در شرکت مشخص می‌شود)."""
 
-    first_name = forms.CharField(label='نام', max_length=60, required=False)
-    last_name = forms.CharField(label='نام خانوادگی', max_length=60, required=False)
-    email = forms.EmailField(label='ایمیل', required=False)
-    role = forms.ChoiceField(
-        label='جایگاه شما در شرکت',
-        choices=UserProfile.Role.choices,
-        widget=forms.RadioSelect(attrs={'class': 'role-radio'}),
-    )
-    position = forms.CharField(label='سمت شغلی', max_length=80, required=False)
-    phone = forms.CharField(label='شماره تماس', max_length=20, required=False)
+    email = forms.EmailField(required=False, label='ایمیل')
+    phone = forms.CharField(max_length=20, required=False, label='شماره تماس')
 
     class Meta:
         model = User
-        fields = ('username', 'first_name', 'last_name', 'email', 'password1', 'password2')
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.fields['role'].initial = UserProfile.Role.EMPLOYEE
-        self.fields['username'].help_text = 'فقط حروف انگلیسی، عدد و @./+-_'
-        for name in ('username', 'first_name', 'last_name', 'email', 'position', 'phone'):
-            self.fields[name].widget.attrs.update({'class': 'input'})
-        self.fields['password1'].widget.attrs.update({'class': 'input', 'autocomplete': 'new-password'})
-        self.fields['password2'].widget.attrs.update({'class': 'input', 'autocomplete': 'new-password'})
+        fields = ('username', 'first_name', 'last_name', 'email')
+        labels = {
+            'username': 'نام کاربری',
+            'first_name': 'نام',
+            'last_name': 'نام خانوادگی',
+        }
 
     def clean_email(self):
-        email = self.cleaned_data['email'].strip()
-        if email and User.objects.filter(email__iexact=email).exists():
+        email = self.cleaned_data.get('email', '').strip()
+        if email and User.objects.filter(email__iexact=email).exclude(pk=self.instance.pk).exists():
             raise forms.ValidationError('این ایمیل قبلاً ثبت شده است.')
         return email
 
-    def clean_username(self):
-        return self.cleaned_data['username'].strip().lower()
-
     def save(self, commit=True):
-        user = super().save(commit=False)
-        user.first_name = self.cleaned_data.get('first_name', '')
-        user.last_name = self.cleaned_data.get('last_name', '')
-        user.email = self.cleaned_data.get('email', '')
-        if commit:
-            user.save()
+        user = super().save(commit=commit)
+        profile = getattr(user, 'profile', None)
+        if profile is not None:
+            profile.phone = self.cleaned_data.get('phone', '')
+            profile.save(update_fields=['phone', 'updated_at'])
         return user
 
 
-class JoinCodeForm(forms.Form):
-    """مدیر کد عضویت کارمند را وارد می‌کند تا او را به تیم اضافه کند."""
+class CompanyCreateForm(forms.ModelForm):
+    """ساخت شرکت جدید توسط کاربر (از صفحهٔ انتظار یا پنل)."""
 
-    code = forms.CharField(
-        label='کد عضویت کارمند',
-        max_length=8,
-        min_length=8,
-        widget=forms.TextInput(attrs={'class': 'input code-input', 'placeholder': 'مثلاً K7QM2X4P', 'autocomplete': 'off'}),
-    )
+    class Meta:
+        model = Company
+        fields = ('name', 'industry', 'city')
+        labels = {'name': 'نام شرکت', 'industry': 'صنعت', 'city': 'شهر'}
+
+    def clean_name(self):
+        name = self.cleaned_data['name'].strip()
+        if Company.objects.filter(name__iexact=name).exists():
+            raise forms.ValidationError('شرکتی با این نام از قبل وجود دارد.')
+        return name
+
+
+class JoinCodeForm(forms.Form):
+    """افزودن کاربر به شرکت جاری با «کد اختصاصی» او."""
+
+    code = forms.CharField(max_length=12, label='کد اختصاصی کاربر')
+    role = forms.ChoiceField(choices=Role.choices, initial=Role.EMPLOYEE, label='نقش در شرکت')
 
     def clean_code(self):
-        code = self.cleaned_data['code'].strip().upper().replace(' ', '').replace('-', '')
-        if not code:
-            raise forms.ValidationError('کد عضویت را وارد کنید.')
-        return code
+        # فاصله و خط تیره را تحمل می‌کند: «ABCD-EFGH» هم accepted است.
+        return re.sub(r'[\s-]', '', self.cleaned_data['code']).upper()
 
 
-class EmployeeUpdateForm(forms.ModelForm):
+class MembershipUpdateForm(forms.ModelForm):
+    """ویرایش عضویت یک کاربر در شرکت جاری (نقش/وضعیت/واحد/سمت)."""
+
     class Meta:
-        model = UserProfile
-        fields = ('position', 'phone', 'note', 'role', 'status')
-        widgets = {'note': forms.Textarea(attrs={'rows': 3, 'class': 'input'})}
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        for name in ('position', 'phone'):
-            self.fields[name].widget.attrs.update({'class': 'input'})
+        model = CompanyMember
+        fields = ('role', 'status', 'department', 'position')

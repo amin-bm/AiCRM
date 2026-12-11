@@ -1,0 +1,136 @@
+/* ============================================================
+   AiCRM — کامپوننت «سوییچ شرکت»
+   مشترک بین منوی هدر (تم تیرهٔ app.css) و نوار بالای پنل مدیریت (تم روشن panel.css)
+   ============================================================ */
+
+.csw { display: grid; gap: 2px; }
+
+/* جداکنندهٔ بخش شرکت‌ها در منوی هدر */
+.csw-section {
+  border-top: 1px solid rgba(148, 163, 184, .25);
+  margin-top: 6px;
+  padding-top: 4px;
+}
+
+/* برچسب بالای فهرست */
+.csw-label {
+  display: flex; align-items: center; gap: 6px;
+  padding: 6px 10px 4px;
+  font-size: 11px; font-weight: 600; letter-spacing: .02em;
+  color: var(--muted, var(--pl-muted, #94a3b8));
+}
+.csw-label .ic { width: 13px; height: 13px; }
+
+/* فهرست شرکت‌ها */
+.csw-list { display: grid; gap: 2px; }
+.csw-form { margin: 0; }
+
+.csw-item {
+  display: flex; align-items: center; gap: 9px; width: 100%;
+  padding: 9px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 13.5px;
+  text-align: start;
+  cursor: pointer;
+  transition: background .15s ease, border-color .15s ease;
+}
+.csw-item .ic { width: 16px; height: 16px; flex: none; opacity: .7; }
+.csw-item:hover { background: rgba(148, 163, 184, .14); }
+.csw-item:hover .ic { opacity: 1; }
+.csw-item:focus-visible { outline: 2px solid #6366f1; outline-offset: 1px; }
+
+/* شرکت فعال — هایلایت واضح */
+.csw-item.is-active {
+  background: rgba(99, 102, 241, .16);
+  border-color: rgba(99, 102, 241, .5);
+  font-weight: 600;
+}
+.csw-item.is-active .ic { opacity: 1; color: #818cf8; }
+
+.csw-name {
+  flex: 1 1 auto; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* نشان نقش */
+.csw-tag {
+  flex: none;
+  font-size: 10.5px; font-weight: 600;
+  padding: 2px 8px; border-radius: 999px;
+  background: rgba(148, 163, 184, .18);
+}
+.csw-tag.is-manager { background: rgba(168, 85, 247, .22); color: #c084fc; }
+
+/* تیک شرکت فعال */
+.csw-check { flex: none; display: inline-flex; color: #10b981; }
+.csw-check .ic { width: 15px; height: 15px; }
+
+/* ساخت شرکت جدید */
+.csw-new {
+  display: flex; align-items: center; gap: 9px;
+  margin-top: 6px; padding: 9px 10px;
+  border-top: 1px solid rgba(148, 163, 184, .25);
+  color: inherit; font-size: 13px;
+  text-decoration: none; opacity: .75;
+  transition: opacity .15s ease, background .15s ease;
+}
+.csw-new:hover { opacity: 1; background: rgba(148, 163, 184, .12); }
+.csw-new .ic { width: 15px; height: 15px; }
+
+/* ---------- دکمهٔ سوییچ در نوار بالای پنل مدیریت ---------- */
+.csw-details { position: relative; display: inline-block; }
+.csw-details > summary { list-style: none; cursor: pointer; }
+.csw-details > summary::-webkit-details-marker { display: none; }
+
+.csw-trigger {
+  display: inline-flex; align-items: center; gap: 9px;
+  max-width: 280px;
+  padding: 6px 12px;
+  border: 1px solid rgba(99, 102, 241, .45);
+  border-radius: 12px;
+  background: rgba(99, 102, 241, .1);
+  color: inherit; font: inherit;
+  cursor: pointer;
+  transition: background .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+.csw-trigger:hover { background: rgba(99, 102, 241, .18); border-color: rgba(99, 102, 241, .65); }
+.csw-details[open] > .csw-trigger {
+  background: rgba(99, 102, 241, .18);
+  border-color: rgba(99, 102, 241, .7);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, .12);
+}
+.csw-trigger .ic { width: 17px; height: 17px; flex: none; color: var(--pl-accent, #6366f1); }
+.csw-trigger .csw-chevron { width: 14px; height: 14px; opacity: .55; transition: transform .18s ease; }
+.csw-details[open] .csw-chevron { transform: rotate(180deg); }
+
+.csw-trigger-col { display: grid; min-width: 0; text-align: start; }
+.csw-trigger-label { font-size: 10px; font-weight: 500; opacity: .65; color: var(--pl-muted, #94a3b8); }
+.csw-trigger-name {
+  font-size: 13px; font-weight: 700;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* منوی بازشونده */
+.csw-menu {
+  position: absolute;
+  inset-inline-start: 0;
+  top: calc(100% + 8px);
+  z-index: 60;
+  min-width: 270px; max-width: 340px;
+  padding: 6px;
+  background: var(--pl-surface, #fff);
+  border: 1px solid var(--pl-border, rgba(148, 163, 184, .3));
+  border-radius: 14px;
+  box-shadow: var(--pl-shadow-lg, 0 16px 40px rgba(2, 6, 23, .18));
+  animation: csw-pop .16s ease;
+}
+@keyframes csw-pop { from { opacity: 0; transform: translateY(-6px); } }
+
+@media (max-width: 560px) {
+  .csw-trigger { max-width: 185px; padding: 6px 10px; }
+  .csw-menu { min-width: 235px; }
+}

@@ -10,6 +10,7 @@
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css">
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <link rel="stylesheet" href="{% static 'css/company-switcher.css' %}">
   <link rel="stylesheet" href="{% static 'css/jalali.css' %}">
 </head>
 <body>
@@ -31,7 +32,7 @@
         <a class="nav-pill {% if request.path|slice:':6' == '/deals' %}active{% endif %}" href="{% url 'deals:board' %}">{% svg_icon "target" %}<span>معاملات</span></a>
         <a class="nav-pill {% if request.path|slice:':6' == '/tasks' %}active{% endif %}" href="{% url 'tasks:list' %}">{% svg_icon "check-square" %}<span>وظایف</span></a>
 
-      {% if user.is_superuser or user.profile.is_manager %}
+      {% if user.is_superuser or can_manage %}
       <a class="nav-pill nav-pill-manager {% if request.path|slice:':7' == '/panel/' %}active{% endif %}" href="{% url 'panel:dashboard' %}">{% svg_icon "briefcase" %}<span>پنل مدیریت</span></a>
       {% endif %}
       </nav>
@@ -47,14 +48,41 @@
             <div class="dropdown-head">
               <span class="user-name">{{ user.get_full_name|default:user.username }}</span>
               <span class="muted small">{{ user.username }}</span>
-              {% if user.profile %}
-              <span class="role-badge {% if user.profile.is_manager %}is-manager{% elif user.profile.status == 'pending' %}is-pending{% endif %}">
-                {% if user.profile.is_manager %}{% svg_icon "briefcase" %} مدیر / صاحب شرکت{% else %}{% svg_icon "user" %} {{ user.profile.get_role_display }}{% endif %}
+              {% if user.is_superuser %}
+              <span class="role-badge is-manager">{% svg_icon "briefcase" %} سوپرکاربر — همهٔ شرکت‌ها</span>
+              {% elif active_membership %}
+              <span class="role-badge {% if active_membership.is_manager %}is-manager{% endif %}">
+                {% if active_membership.is_manager %}{% svg_icon "briefcase" %} مدیر شرکت{% else %}{% svg_icon "user" %} {{ active_membership.get_role_display }}{% endif %}
               </span>
-              {% if user.profile.position %}<span class="muted small">{{ user.profile.position }}</span>{% endif %}
+              {% if active_membership.position %}<span class="muted small">{{ active_membership.position }}</span>{% endif %}
               {% endif %}
             </div>
-            {% if user.is_superuser or user.profile.is_manager %}
+            {% if company_memberships %}
+            <div class="csw csw-section">
+              <span class="csw-label">{% svg_icon "building" %} شرکت‌های من</span>
+              <div class="csw-list">
+                {% for m in company_memberships %}
+                <form method="post" action="{% url 'switch_company' m.company_id %}" class="csw-form">
+                  {% csrf_token %}
+                  <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                  <button type="submit"
+                          class="csw-item {% if active_company and active_company.pk == m.company_id %}is-active{% endif %}"
+                          {% if active_company and active_company.pk == m.company_id %}aria-current="true"{% endif %}
+                          title="سوییچ به {{ m.company.name }}">
+                    {% svg_icon "building" %}
+                    <span class="csw-name">{{ m.company.name }}</span>
+                    {% if m.is_manager %}<span class="csw-tag is-manager">مدیر</span>{% endif %}
+                    {% if active_company and active_company.pk == m.company_id %}
+                    <span class="csw-check" title="شرکت فعال">{% svg_icon "check-circle" %}</span>
+                    {% endif %}
+                  </button>
+                </form>
+                {% endfor %}
+              </div>
+              <a class="csw-new" href="{% url 'create_company' %}">{% svg_icon "sparkle" %} ساخت شرکت جدید</a>
+            </div>
+            {% endif %}
+            {% if user.is_superuser or can_manage %}
             <a class="dropdown-item" href="{% url 'panel:dashboard' %}">{% svg_icon "trending-up" %} پنل مدیریت شرکت</a>
             {% endif %}
             {% if user.is_superuser %}

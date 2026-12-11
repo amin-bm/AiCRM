@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
+import os
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -58,7 +59,7 @@ MIDDLEWARE = [
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.auth.middleware.LoginRequiredMiddleware',
-    'accounts.middleware.EmployeeApprovalMiddleware',
+    'accounts.middleware.ActiveCompanyMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
@@ -75,6 +76,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'accounts.context_processors.company_context',
             ],
         },
     },
@@ -85,11 +87,21 @@ WSGI_APPLICATION = 'core.wsgi.application'
 
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
+#
+# PostgreSQL برای داده‌های حجیم (شرکت‌ها، مشتری‌ها و کاربرهای زیاد) انتخاب شده است.
+# مقدارهای پیش‌فرض برای توسعهٔ محلی‌اند؛ در استقرار واقعی با متغیرهای محیطی
+# DB_NAME / DB_USER / DB_PASSWORD / DB_HOST / DB_PORT جایگزین شوند.
 
 DATABASES = {
     'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        'ENGINE': 'django.db.backends.postgresql',
+        'NAME': os.environ.get('DB_NAME', 'aicrm'),
+        'USER': os.environ.get('DB_USER', 'aicrm'),
+        'PASSWORD': os.environ.get('DB_PASSWORD', 'aicrm_local'),
+        'HOST': os.environ.get('DB_HOST', '127.0.0.1'),
+        'PORT': os.environ.get('DB_PORT', '5432'),
+        # اتصالِ باز بین درخواست‌ها حفظ می‌شود تا بار ساخت‌وگستر هر درخواست کم شود.
+        'CONN_MAX_AGE': 60,
     }
 }
 

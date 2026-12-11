@@ -9,6 +9,7 @@
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css">
   <link rel="stylesheet" href="{% static 'css/panel.css' %}">
+  <link rel="stylesheet" href="{% static 'css/company-switcher.css' %}">
   <link rel="stylesheet" href="{% static 'css/jalali.css' %}">
   {% block extra_head %}{% endblock %}
 </head>
@@ -60,7 +61,7 @@
         <span class="avatar">{{ user.username|first|upper }}</span>
         <span>
           <span class="pl-user-name">{{ user.get_full_name|default:user.username }}</span>
-          <span class="pl-user-role">مدیر / صاحب شرکت</span>
+          <span class="pl-user-role">{% if user.is_superuser %}سوپرکاربر — همهٔ شرکت‌ها{% elif active_membership %}{{ active_membership.get_role_display }} · {{ active_company.name }}{% else %}عضویت فعالی ندارد{% endif %}</span>
         </span>
       </div>
       <form method="post" action="{% url 'logout' %}">
@@ -80,7 +81,43 @@
         <h1 class="pl-title">{% block page_title %}داشبورد مدیریت{% endblock %}</h1>
         <p class="pl-sub">{% block page_sub %}{% endblock %}</p>
       </div>
-      <div class="pl-top-actions">{% block page_actions %}{% endblock %}</div>
+      <div class="pl-top-actions">
+        {% if company_memberships %}
+        <details class="csw-details">
+          <summary class="csw-trigger" aria-label="شرکت فعال: {{ active_company.name|default:'انتخاب شرکت' }} — برای تغییر کلیک کنید">
+            {% svg_icon "building" %}
+            <span class="csw-trigger-col">
+              <span class="csw-trigger-label">شرکت فعال</span>
+              <span class="csw-trigger-name">{{ active_company.name|default:"انتخاب شرکت" }}</span>
+            </span>
+            {% svg_icon "chevron-down" cls="csw-chevron" %}
+          </summary>
+          <div class="csw-menu">
+            <span class="csw-label">{% svg_icon "building" %} شرکت‌های من — برای سوییچ روی شرکت کلیک کنید</span>
+            <div class="csw-list">
+              {% for m in company_memberships %}
+              <form method="post" action="{% url 'switch_company' m.company_id %}" class="csw-form">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <button type="submit"
+                        class="csw-item {% if active_company and active_company.pk == m.company_id %}is-active{% endif %}"
+                        {% if active_company and active_company.pk == m.company_id %}aria-current="true"{% endif %}>
+                  {% svg_icon "building" %}
+                  <span class="csw-name">{{ m.company.name }}</span>
+                  {% if m.is_manager %}<span class="csw-tag is-manager">مدیر</span>{% endif %}
+                  {% if active_company and active_company.pk == m.company_id %}
+                  <span class="csw-check">{% svg_icon "check-circle" %}</span>
+                  {% endif %}
+                </button>
+              </form>
+              {% endfor %}
+            </div>
+            <a class="csw-new" href="{% url 'create_company' %}">{% svg_icon "sparkle" %} ساخت شرکت جدید</a>
+          </div>
+        </details>
+        {% endif %}
+        {% block page_actions %}{% endblock %}
+      </div>
     </header>
 
     <main class="pl-content">

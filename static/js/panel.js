@@ -160,3 +160,19 @@
     });
   });
 }());
+
+
+/* --- سوییچ شرکت: بستن منو با کلیک بیرون یا کلید Esc --- */
+(function () {
+  document.addEventListener('click', function (e) {
+    var open = document.querySelector('details.csw-details[open]');
+    if (open && !open.contains(e.target)) open.removeAttribute('open');
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') {
+      document.querySelectorAll('details.csw-details[open]').forEach(function (d) {
+        d.removeAttribute('open');
+      });
+    }
+  });
+})();

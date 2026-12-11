@@ -1,0 +1,682 @@
+[
+ {
+  "model": "auth.user",
+  "pk": 1,
+  "fields": {
+   "password": "pbkdf2_sha256$1500000$MbVwp1iZHGtwQmnbX0qtsE$2e8udu9l5haU9HyEBLhdCXZo5YIqsg16VmXCu2QFHOU=",
+   "last_login": "2026-12-11T11:49:01.399Z",
+   "is_superuser": true,
+   "username": "admin",
+   "first_name": "",
+   "last_name": "",
+   "email": "admin@example.com",
+   "is_staff": true,
+   "is_active": true,
+   "date_joined": "2026-12-07T20:56:41.724Z",
+   "groups": [],
+   "user_permissions": []
+  }
+ },
+ {
+  "model": "companies.company",
+  "pk": 1,
+  "fields": {
+   "name": "داده‌پرداز آرش",
+   "industry": "فناوری اطلاعات",
+   "city": "تهران",
+   "website": "https://arash-data.example.com",
+   "description": "",
+   "created_at": "2026-12-07T20:56:42.638Z",
+   "updated_at": "2026-12-07T20:56:42.638Z"
+  }
+ },
+ {
+  "model": "companies.company",
+  "pk": 2,
+  "fields": {
+   "name": "گروه صنعتی نور",
+   "industry": "فولاد و معدن",
+   "city": "اصفهان",
+   "website": "",
+   "description": "",
+   "created_at": "2026-12-07T20:56:42.657Z",
+   "updated_at": "2026-12-07T20:56:42.657Z"
+  }
+ },
+ {
+  "model": "companies.company",
+  "pk": 3,
+  "fields": {
+   "name": "داروسازی شفا",
+   "industry": "دارویی",
+   "city": "شیراز",
+   "website": "https://shafa-pharma.example.com",
+   "description": "",
+   "created_at": "2026-12-07T20:56:42.658Z",
+   "updated_at": "2026-12-07T20:56:42.658Z"
+  }
+ },
+ {
+  "model": "companies.company",
+  "pk": 4,
+  "fields": {
+   "name": "لجستیک رانا",
+   "industry": "حمل‌ونقل",
+   "city": "تبریز",
+   "website": "",
+   "description": "",
+   "created_at": "2026-12-07T20:56:42.660Z",
+   "updated_at": "2026-12-07T20:56:42.660Z"
+  }
+ },
+ {
+  "model": "companies.company",
+  "pk": 5,
+  "fields": {
+   "name": "گردشگری سفر نوین",
+   "industry": "گردشگری",
+   "city": "مشهد",
+   "website": "https://safarnovin.example.com",
+   "description": "",
+   "created_at": "2026-12-07T20:56:42.661Z",
+   "updated_at": "2026-12-07T20:56:42.661Z"
+  }
+ },
+ {
+  "model": "companies.company",
+  "pk": 6,
+  "fields": {
+   "name": "ابر و داده",
+   "industry": "رایانش ابری",
+   "city": "تهران",
+   "website": "https://aboodadeh.example.com",
+   "description": "",
+   "created_at": "2026-12-07T20:56:42.662Z",
+   "updated_at": "2026-12-07T20:56:42.662Z"
+  }
+ },
+ {
+  "model": "contacts.contact",
+  "pk": 1,
+  "fields": {
+   "first_name": "سارا",
+   "last_name": "محمدی",
+   "position": "مدیر خرید",
+   "email": "s.mohammadi@arash-data.example.com",
+   "phone": "021-88776655",
+   "company": 1,
+   "notes": "",
+   "created_at": "2026-12-07T20:56:42.665Z"
+  }
+ },
+ {
+  "model": "contacts.contact",
+  "pk": 2,
+  "fields": {
+   "first_name": "امیرحسین",
+   "last_name": "کرمی",
+   "position": "مدیرعامل",
+   "email": "a.karimi@noorgroup.example.com",
+   "phone": "031-32244556",
+   "company": 2,
+   "notes": "",
+   "created_at": "2026-12-07T20:56:42.667Z"
+  }
+ },
+ {
+  "model": "contacts.contact",
+  "pk": 3,
+  "fields": {
+   "first_name": "نگار",
+   "last_name": "سلیمانی",
+   "position": "مدیر مالی",
+   "email": "n.soleimani@shafa.example.com",
+   "phone": "071-33566778",
+   "company": 3,
+   "notes": "",
+   "created_at": "2026-12-07T20:56:42.668Z"
+  }
+ },
+ {
+  "model": "contacts.contact",
+  "pk": 4,
+  "fields": {
+   "first_name": "محمدصادق",
+   "last_name": "رحیمی",
+   "position": "مدیر فناوری اطلاعات",
+   "email": "s.rahimi@aboodadeh.example.com",
+   "phone": "021-91002233",
+   "company": 6,
+   "notes": "",
+   "created_at": "2026-12-07T20:56:42.670Z"
+  }
+ },
+ {
+  "model": "contacts.contact",
+  "pk": 5,
+  "fields": {
+   "first_name": "الهام",
+   "last_name": "قاسمی",
+   "position": "مدیر بازرگانی",
+   "email": "e.ghasemi@rana-logistics.example.com",
+   "phone": "041-33778899",
+   "company": 4,
+   "notes": "",
+   "created_at": "2026-12-07T20:56:42.671Z"
+  }
+ },
+ {
+  "model": "contacts.contact",
+  "pk": 6,
+  "fields": {
+   "first_name": "رضا",
+   "last_name": "فلاح",
+   "position": "مدیر تدارکات",
+   "email": "r.fallah@safarnovin.example.com",
+   "phone": "051-37665544",
+   "company": 5,
+   "notes": "",
+   "created_at": "2026-12-07T20:56:42.672Z"
+  }
+ },
+ {
+  "model": "contacts.contact",
+  "pk": 7,
+  "fields": {
+   "first_name": "مریم",
+   "last_name": "برزگر",
+   "position": "کارشناس ارشد خرید",
+   "email": "m.barzegar@arash-data.example.com",
+   "phone": "021-88776656",
+   "company": 1,
+   "notes": "",
+   "created_at": "2026-12-07T20:56:42.674Z"
+  }
+ },
+ {
+  "model": "contacts.contact",
+  "pk": 8,
+  "fields": {
+   "first_name": "کیان",
+   "last_name": "رستمی",
+   "position": "مدیر فروش",
+   "email": "k.rostami@aboodadeh.example.com",
+   "phone": "021-91002234",
+   "company": 6,
+   "notes": "",
+   "created_at": "2026-12-07T20:56:42.675Z"
+  }
+ },
+ {
+  "model": "contacts.contact",
+  "pk": 9,
+  "fields": {
+   "first_name": "شیما",
+   "last_name": "انصاری",
+   "position": "مدیر بازاریابی",
+   "email": "sh.ansari@shafa.example.com",
+   "phone": "071-33566779",
+   "company": 3,
+   "notes": "",
+   "created_at": "2026-12-07T20:56:42.677Z"
+  }
+ },
+ {
+  "model": "contacts.contact",
+  "pk": 10,
+  "fields": {
+   "first_name": "پویا",
+   "last_name": "شریفی",
+   "position": "مدیر پروژه",
+   "email": "p.sharifi@noorgroup.example.com",
+   "phone": "031-32244557",
+   "company": 2,
+   "notes": "",
+   "created_at": "2026-12-07T20:56:42.678Z"
+  }
+ },
+ {
+  "model": "contacts.contact",
+  "pk": 11,
+  "fields": {
+   "first_name": "تست",
+   "last_name": "سمتی",
+   "position": "",
+   "email": "x@y.com",
+   "phone": "123",
+   "company": null,
+   "notes": "",
+   "created_at": "2026-12-07T21:00:53.076Z"
+  }
+ },
+ {
+  "model": "contacts.contact",
+  "pk": 12,
+  "fields": {
+   "first_name": "تست",
+   "last_name": "سمتی",
+   "position": "",
+   "email": "x@y.com",
+   "phone": "123",
+   "company": null,
+   "notes": "",
+   "created_at": "2026-12-08T19:55:36.380Z"
+  }
+ },
+ {
+  "model": "contacts.contact",
+  "pk": 13,
+  "fields": {
+   "first_name": "تست",
+   "last_name": "سمتی",
+   "position": "",
+   "email": "x@y.com",
+   "phone": "123",
+   "company": null,
+   "notes": "",
+   "created_at": "2026-12-08T20:08:25.719Z"
+  }
+ },
+ {
+  "model": "contacts.contact",
+  "pk": 14,
+  "fields": {
+   "first_name": "تست",
+   "last_name": "سمتی",
+   "position": "",
+   "email": "x@y.com",
+   "phone": "123",
+   "company": null,
+   "notes": "",
+   "created_at": "2026-12-08T20:09:53.358Z"
+  }
+ },
+ {
+  "model": "deals.deal",
+  "pk": 1,
+  "fields": {
+   "title": "راه‌اندازی سامانه CRM یکپارچه",
+   "company": 1,
+   "contact": 1,
+   "owner": null,
+   "value": 480000000,
+   "stage": "proposal",
+   "expected_close": "2027-01-07",
+   "notes": "",
+   "order": 0,
+   "final_score": null,
+   "created_at": "2026-12-07T20:56:42.680Z"
+  }
+ },
+ {
+  "model": "deals.deal",
+  "pk": 2,
+  "fields": {
+   "title": "لایسنس سازمانی نرم‌افزار انبار",
+   "company": 2,
+   "contact": 10,
+   "owner": null,
+   "value": 750000000,
+   "stage": "negotiation",
+   "expected_close": "2027-01-22",
+   "notes": "",
+   "order": 0,
+   "final_score": null,
+   "created_at": "2026-12-07T20:56:42.682Z"
+  }
+ },
+ {
+  "model": "deals.deal",
+  "pk": 3,
+  "fields": {
+   "title": "قرارداد پشتیبانی سالانه",
+   "company": 3,
+   "contact": 3,
+   "owner": null,
+   "value": 220000000,
+   "stage": "won",
+   "expected_close": "2026-11-28",
+   "notes": "",
+   "order": 5,
+   "final_score": null,
+   "created_at": "2026-12-07T20:56:42.684Z"
+  }
+ },
+ {
+  "model": "deals.deal",
+  "pk": 4,
+  "fields": {
+   "title": "بهینه‌سازی ناوگان حمل‌ونقل",
+   "company": 4,
+   "contact": 5,
+   "owner": null,
+   "value": 390000000,
+   "stage": "won",
+   "expected_close": "2027-02-06",
+   "notes": "",
+   "order": 4,
+   "final_score": null,
+   "created_at": "2026-12-07T20:56:42.685Z"
+  }
+ },
+ {
+  "model": "deals.deal",
+  "pk": 5,
+  "fields": {
+   "title": "ارتقای زیرساخت ابری",
+   "company": 6,
+   "contact": 4,
+   "owner": null,
+   "value": 610000000,
+   "stage": "won",
+   "expected_close": "2027-03-08",
+   "notes": "",
+   "order": 2,
+   "final_score": null,
+   "created_at": "2026-12-07T20:56:42.687Z"
+  }
+ },
+ {
+  "model": "deals.deal",
+  "pk": 6,
+  "fields": {
+   "title": "سامانه مدیریت مشتریان واحد فروش",
+   "company": 6,
+   "contact": 8,
+   "owner": null,
+   "value": 275000000,
+   "stage": "proposal",
+   "expected_close": "2026-12-29",
+   "notes": "",
+   "order": 2,
+   "final_score": null,
+   "created_at": "2026-12-07T20:56:42.689Z"
+  }
+ },
+ {
+  "model": "deals.deal",
+  "pk": 7,
+  "fields": {
+   "title": "طراحی هویت بصری و وب‌سایت",
+   "company": 5,
+   "contact": 6,
+   "owner": null,
+   "value": 95000000,
+   "stage": "won",
+   "expected_close": "2026-11-18",
+   "notes": "",
+   "order": 6,
+   "final_score": null,
+   "created_at": "2026-12-07T20:56:42.690Z"
+  }
+ },
+ {
+  "model": "deals.deal",
+  "pk": 8,
+  "fields": {
+   "title": "تهیه گزارش مالی سه‌ماهه",
+   "company": 3,
+   "contact": 9,
+   "owner": null,
+   "value": 130000000,
+   "stage": "lost",
+   "expected_close": "2026-12-03",
+   "notes": "",
+   "order": 0,
+   "final_score": null,
+   "created_at": "2026-12-07T20:56:42.692Z"
+  }
+ },
+ {
+  "model": "deals.deal",
+  "pk": 9,
+  "fields": {
+   "title": "استقرار سیستم حضور و غیاب",
+   "company": 2,
+   "contact": 2,
+   "owner": null,
+   "value": 185000000,
+   "stage": "won",
+   "expected_close": "2027-02-21",
+   "notes": "",
+   "order": 1,
+   "final_score": null,
+   "created_at": "2026-12-07T20:56:42.693Z"
+  }
+ },
+ {
+  "model": "deals.deal",
+  "pk": 10,
+  "fields": {
+   "title": "قرارداد توسعه اپلیکیشن موبایل",
+   "company": 1,
+   "contact": 7,
+   "owner": null,
+   "value": 540000000,
+   "stage": "negotiation",
+   "expected_close": "2027-01-17",
+   "notes": "",
+   "order": 1,
+   "final_score": null,
+   "created_at": "2026-12-07T20:56:42.695Z"
+  }
+ },
+ {
+  "model": "deals.deal",
+  "pk": 11,
+  "fields": {
+   "title": "بازآموزی تیم فروش",
+   "company": 5,
+   "contact": 6,
+   "owner": null,
+   "value": 60000000,
+   "stage": "won",
+   "expected_close": "2027-01-02",
+   "notes": "",
+   "order": 3,
+   "final_score": null,
+   "created_at": "2026-12-07T20:56:42.696Z"
+  }
+ },
+ {
+  "model": "deals.deal",
+  "pk": 12,
+  "fields": {
+   "title": "راه‌اندازی اتاق داده مجازی",
+   "company": 6,
+   "contact": 4,
+   "owner": null,
+   "value": 830000000,
+   "stage": "won",
+   "expected_close": "2027-01-27",
+   "notes": "",
+   "order": 0,
+   "final_score": null,
+   "created_at": "2026-12-07T20:56:42.698Z"
+  }
+ },
+ {
+  "model": "deals.deal",
+  "pk": 13,
+  "fields": {
+   "title": "مشاوره حرکت به سمت هوش مصنوعی",
+   "company": 2,
+   "contact": 10,
+   "owner": null,
+   "value": 320000000,
+   "stage": "proposal",
+   "expected_close": "2027-04-07",
+   "notes": "",
+   "order": 1,
+   "final_score": null,
+   "created_at": "2026-12-07T20:56:42.699Z"
+  }
+ },
+ {
+  "model": "deals.deal",
+  "pk": 14,
+  "fields": {
+   "title": "تمدید قرارداد نگهداری",
+   "company": 3,
+   "contact": 3,
+   "owner": null,
+   "value": 150000000,
+   "stage": "won",
+   "expected_close": "2026-12-05",
+   "notes": "",
+   "order": 7,
+   "final_score": null,
+   "created_at": "2026-12-07T20:56:42.701Z"
+  }
+ },
+ {
+  "model": "tasks.task",
+  "pk": 1,
+  "fields": {
+   "title": "تماس پیگیری با سرکار خانم محمدی",
+   "due_date": "2026-12-09",
+   "priority": "high",
+   "done": false,
+   "contact": 1,
+   "deal": 1,
+   "assignee": null,
+   "created_by": null,
+   "created_at": "2026-12-07T20:56:42.704Z"
+  }
+ },
+ {
+  "model": "tasks.task",
+  "pk": 2,
+  "fields": {
+   "title": "ارسال پیش‌فاکتور به گروه صنعتی نور",
+   "due_date": "2026-12-08",
+   "priority": "high",
+   "done": true,
+   "contact": 10,
+   "deal": 2,
+   "assignee": null,
+   "created_by": null,
+   "created_at": "2026-12-07T20:56:42.705Z"
+  }
+ },
+ {
+  "model": "tasks.task",
+  "pk": 3,
+  "fields": {
+   "title": "آماده‌سازی ارائه برای جلسه بعدی",
+   "due_date": "2026-12-11",
+   "priority": "medium",
+   "done": false,
+   "contact": 8,
+   "deal": 6,
+   "assignee": null,
+   "created_by": null,
+   "created_at": "2026-12-07T20:56:42.707Z"
+  }
+ },
+ {
+  "model": "tasks.task",
+  "pk": 4,
+  "fields": {
+   "title": "پیگیری پرداخت پیش‌فاکتور پشتیبانی",
+   "due_date": "2026-12-06",
+   "priority": "high",
+   "done": true,
+   "contact": 3,
+   "deal": 3,
+   "assignee": null,
+   "created_by": null,
+   "created_at": "2026-12-07T20:56:42.708Z"
+  }
+ },
+ {
+  "model": "tasks.task",
+  "pk": 5,
+  "fields": {
+   "title": "به‌روزرسانی اطلاعات شرکت‌ها",
+   "due_date": null,
+   "priority": "low",
+   "done": true,
+   "contact": null,
+   "deal": null,
+   "assignee": null,
+   "created_by": null,
+   "created_at": "2026-12-07T20:56:42.710Z"
+  }
+ },
+ {
+  "model": "tasks.task",
+  "pk": 6,
+  "fields": {
+   "title": "تماس با آقای رستمی برای دمو محصول",
+   "due_date": "2026-12-08",
+   "priority": "medium",
+   "done": true,
+   "contact": 8,
+   "deal": 6,
+   "assignee": null,
+   "created_by": null,
+   "created_at": "2026-12-07T20:56:42.711Z"
+  }
+ },
+ {
+  "model": "tasks.task",
+  "pk": 7,
+  "fields": {
+   "title": "بایگانی قرارداد امضاشده",
+   "due_date": "2026-12-03",
+   "priority": "low",
+   "done": true,
+   "contact": null,
+   "deal": 7,
+   "assignee": null,
+   "created_by": null,
+   "created_at": "2026-12-07T20:56:42.713Z"
+  }
+ },
+ {
+  "model": "tasks.task",
+  "pk": 8,
+  "fields": {
+   "title": "جلسه توجیهی شروع پروژه",
+   "due_date": "2026-12-13",
+   "priority": "medium",
+   "done": false,
+   "contact": 4,
+   "deal": 12,
+   "assignee": null,
+   "created_by": null,
+   "created_at": "2026-12-07T20:56:42.714Z"
+  }
+ },
+ {
+  "model": "tasks.task",
+  "pk": 9,
+  "fields": {
+   "title": "جمع‌بندی بازخورد مشتریان راضی",
+   "due_date": "2026-12-18",
+   "priority": "low",
+   "done": false,
+   "contact": null,
+   "deal": null,
+   "assignee": null,
+   "created_by": null,
+   "created_at": "2026-12-07T20:56:42.716Z"
+  }
+ },
+ {
+  "model": "tasks.task",
+  "pk": 10,
+  "fields": {
+   "title": "یادآوری تمدید لایسنس داروسازی شفا",
+   "due_date": "2026-12-10",
+   "priority": "medium",
+   "done": false,
+   "contact": 3,
+   "deal": null,
+   "assignee": null,
+   "created_by": null,
+   "created_at": "2026-12-07T20:56:42.717Z"
+  }
+ }
+]
