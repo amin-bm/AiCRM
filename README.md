@@ -163,3 +163,58 @@ python smoke_test.py           :: smoke test روی PostgreSQL واقعی
 - `DealAssignForm`/`TaskAssignForm` فقط `assignable_members(شرکت فعال)` را می‌پذیرند → انتساب به کاربر بلاک‌شده یا عضو شرکت دیگر رد می‌شود.
 - `next` در `switch_company` و `_back` فقط مسیر داخلی (`/...` و نه `//...`).
 - CSRF روی همهٔ POSTها فعال است ( smoke test بررسی می‌کند).
+
+## ۱۲) تحلیل مکالمهٔ فروشندگان (CallAudit — کاملاً لوکال)
+
+مدیر فایل صوتی مکالمه را آپلود می‌کند؛ یک **AI Worker** مستقل سه کار انجام می‌دهد:
+۱) پیاده‌سازی گفتار با **faster-whisper** (لوکال، CPU/GPU)،
+۲) تفکیک گویندگان با **pyannote/ECAPA** (در صورت دسترس‌بودن مدل‌ها)،
+۳) تحلیل تطابق مکالمه با وظیفه/کار کارتابل فروشنده با **Qwen4-35B-A3B** و ذخیرهٔ نتیجه در پنل مدیر.
+
+### اجرا
+
+```cmd
+python callaudit\worker.py --once        :: یک کار از صف بردار و پردازش کن
+python callaudit\worker.py --interval 30 :: حالت سرویس (هر ۳۰ ثانیه صف را ببین)
+```
+
+### دو حالت برای مدل زبانی
+
+| حالت | چه زمانی | رم لازم |
+|---|---|---|
+| **سرور داخلی worker** (پورت ۱۱۴۳۵، `-lzm off`) | وقتی Studio/دستیار بسته است | ~۳۳GB آزاد |
+| **سرور مشترک با Studio** | وقتی Studio باز است | صفر (اشتراکی) |
+
+> ⚠️ دو نمونهٔ همزمان Qwen4-35B روی رم ۶۴GB جا نمی‌شود (۳۳+۳۵GB ⇒ خطای `mkl_malloc` یا `GGML_ASSERT`). وقتی Studio باز است حتماً از حالت مشترک استفاده کنید.
+
+### تست سرتاسری یک‌کلیکی
+
+فایل `callaudit_tmp\RUN_TEST.bat` را دابل‌کلیک کنید (یا `python callaudit_tmp\run_e2e.py`).
+اسکریپت `run_e2e.py` خودش پروسهٔ سرور Studio را پیدا می‌کند (`Get-CimInstance`)، پورت و alias و
+فایل کلید API را استخراج می‌کند، نشست تست را از `media/calls/01.mp3` می‌سازد، worker را با
+Whisper روی CPU اجرا می‌کند و نتیجه نهایی (verdict + متن + گزارش تحلیل) را چاپ می‌کند.
+کلید API فقط **زمان اجرا** توسط خود کاربر خوانده می‌شود (پوشهٔ auth برای ابزارها مسدود است).
+
+اگر فقط می‌خواهید مسیر تحلیل LLM را بسنجید (بدون Whisper — وقتی commit/RAM پر است):
+`RUN_TEST.bat --llm-only` — تحلیل روی جدیدترین نشست با متن نمونهٔ
+`callaudit_tmp/sample_transcript.txt` (خروجی در پنل مدیر هم ذخیره می‌شود).
+
+### متغیرهای محیطی
+
+| متغیر | پیش‌فرض | توضیح |
+|---|---|---|
+| `CALLAUDIT_LLM_URL` | `http://127.0.0.1:11435` | آدرس سرور llama.cpp |
+| `CALLAUDIT_LLM_MODEL` | `qwen4-local` | نام مدل/alias در درخواست‌ها |
+| `CALLAUDIT_LLM_API_KEY` | (خالی) | اگر سرور کلید بخواهد (هدر Bearer) |
+| `CALLAUDIT_WHISPER_DEVICE` | `auto` | `cpu` یا `cuda` (auto = با fallback) |
+| `CALLAUDIT_LLM_SERVER_EXE` | `D:\AI\llama.cpp\llama-server.exe` | بیلد llama.cpp برای سرور داخلی |
+| `CALLAUDIT_LLM_NGL` | `0` | لایه‌های GPU (وقتی VRAM آزاد است بالاتر بدهید) |
+| `CALLAUDIT_DIARIZE_THRESHOLD` | `0.5` | آستانهٔ تفکیک گوینده |
+
+### رفع اشکال
+
+- `mkl_malloc: failed to allocate` ⇒ **commit charge** ویندوز پر است — توجه: آزادبودن رم فیزیکی کافی نیست؛ حد commit = رم + پرجایل (این سیستم پرجایل **ثابت ۲GB** داشت!). `callaudit_tmp\FIX_PAGEFILE.bat` را با دسترسی admin اجرا و ویندوز را ری‌استارت کنید.
+- `GGML_ASSERT(mem_buffer)` ⇒ باگ lazy-mode در Qwen4؛ از `-lzm off` (کارخانه worker آن را خودکار می‌گذارد) یا حالت مشترک با Studio استفاده کنید.
+- `HTTP 401` ⇒ کلید سرور Studio خوانده نشده/ Incorrect است؛ `run_e2e.py --detect` را بزنید.
+- `WinError 1314` (symlink) برای ECAPA ⇒ فایل‌های مدل را به‌جای symlink **کپی** کنید (یا Studio را با دسترسی Developer Mode اجرا کنید)؛ خط لوله بدون تفکیک گوینده هم کار می‌کند.
+- مدل‌های لوکال در `D:\ollama\models` (Qwen4 GGUF، whisper، speechbrain) و بیلد llama.cpp در `D:\AI\llama.cpp`.

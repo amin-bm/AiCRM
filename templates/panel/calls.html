@@ -1,0 +1,144 @@
+{% extends "panel/base.html" %}
+{% load ui_tags %}
+
+{% block title %}تحلیل مکالمات{% endblock %}
+{% block page_title %}تحلیل مکالمات{% endblock %}
+{% block page_sub %}مقایسهٔ فایل صوتی مکالمهٔ فروشنده با کارتابل/وظیفهٔ او — گفتار→متن با Whisper لوکال و تحلیل تطابق با Qwen4 لوکال{% endblock %}
+
+{% block page_actions %}
+<a class="btn btn-sm" href="{% url 'callaudit:import' %}">{% svg_icon "plus" %} ورود از پوشهٔ مکالمات</a>
+<a class="btn btn-primary btn-sm" href="{% url 'callaudit:upload' %}">{% svg_icon "phone" %} آپلود مکالمهٔ جدید</a>
+{% endblock %}
+
+{% block content %}
+
+{# ---------------- وضعیت AI Worker ---------------- #}
+<div class="card" style="margin-bottom:16px;">
+  <div class="card-head">
+    <h2>{% svg_icon "zap" %} AI Worker (تحلیل لوکال)</h2>
+    {% if worker.alive %}
+    <span class="badge green">در حال اجرا</span>
+    {% else %}
+    <span class="badge red">متوقف</span>
+    {% endif %}
+  </div>
+  <div class="card-body">
+    {% if worker.alive %}
+    <p class="muted small mb0">
+     PID: {{ worker.pid|fa }} · پردازش‌شده تاکنون: {{ worker.processed|default:0|fa }}
+      {% if worker.current_job %} · در حال پردازش مکالمهٔ #{{ worker.current_job|fa }}{% endif %}
+      {% if worker.stage == 'stt' %} · مرحله: گفتار→متن
+      {% elif worker.stage == 'diarizing' %} · مرحله: تفکیک گویندگان
+      {% elif worker.stage == 'analyzing' %} · مرحله: تحلیل با Qwen4{% endif %}
+      · آخرین ضربان: {{ worker.last_beat }}
+    </p>
+    {% else %}
+    <div class="flex-between">
+      <p class="muted small mb0">Worker برای پردازش صف تحلیل لازم است. مدل‌ها کاملاً لوکال‌اند (faster-whisper large-v3 + Qwen4 روی llama-server)؛ بالا آمدن مدل در اولین اجرا ممکن است چند دقیقه طول بکشد.</p>
+      <form method="post" action="{% url 'callaudit:worker-start' %}">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <button type="submit" class="btn btn-primary btn-sm">{% svg_icon "zap" %} اجرای AI Worker</button>
+      </form>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+{# ---------------- فیلترها ---------------- #}
+<form method="get" class="toolbar">
+  <div class="chip-group">
+    <a class="chip {% if not status %}is-active{% endif %}" href="{% url 'callaudit:list' %}">همه ({{ counts.total|fa }})</a>
+    <a class="chip {% if status == 'pending' %}is-active{% endif %}" href="?status=pending">در صف ({{ counts.pending|fa }})</a>
+    <a class="chip {% if status == 'processing' %}is-active{% endif %}" href="?status=processing">در حال تحلیل ({{ counts.processing|fa }})</a>
+    <a class="chip {% if status == 'done' %}is-active{% endif %}" href="?status=done">تحلیل‌شده ({{ counts.done|fa }})</a>
+    <a class="chip {% if status == 'error' %}is-active{% endif %}" href="?status=error">خطا ({{ counts.error|fa }})</a>
+  </div>
+  <label class="field" style="margin-inline-start:auto;">
+    <span class="muted small">جستجو</span>
+    <input class="input" type="search" name="q" value="{{ q }}" placeholder="عنوان، فروشنده یا کارتابل…">
+  </label>
+</form>
+
+{# ---------------- فهرست مکالمه‌ها ---------------- #}
+<div class="card">
+  <div class="card-body tight table-wrap">
+    {% if page_obj.object_list %}
+    <table class="pl-table">
+      <thead>
+        <tr>
+          <th>عنوان مکالمه</th>
+          <th>فروشنده</th>
+          <th>کارتابل / وظیفه</th>
+          <th class="center">وضعیت</th>
+          <th class="center">نتیجهٔ تطابق</th>
+          <th class="center num">امتیاز</th>
+          <th>تاریخ ثبت</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for call in page_obj %}
+        <tr>
+          <td>
+            <a href="{% url 'callaudit:detail' call.pk %}"><strong>{{ call.title|default:call.audio.name }}</strong></a>
+            {% if call.error_message and call.status == 'error' %}
+            <div class="muted small" style="color:var(--pl-red,#b91c1c);">{{ call.error_message|truncatechars:80 }}</div>
+            {% endif %}
+          </td>
+          <td>
+            {% if call.member %}{{ call.member.get_full_name|default:call.member.username }}
+            {% else %}<span class="muted">—</span>{% endif %}
+          </td>
+          <td>
+            {% if call.deal %}{{ call.deal.title }}{% else %}<span class="muted">—</span>{% endif %}
+            {% if call.task %}<div class="muted small">{% svg_icon "check-square" %} {{ call.task.title|truncatechars:40 }}</div>{% endif %}
+          </td>
+          <td class="center">
+            {% if call.status == 'pending' %}<span class="badge amber">در صف</span>
+            {% elif call.status == 'processing' %}<span class="badge blue">در حال تحلیل</span>
+            {% elif call.status == 'done' %}<span class="badge green">تحلیل شد</span>
+            {% else %}<span class="badge red">خطا</span>{% endif %}
+          </td>
+          <td class="center">
+            {% if call.verdict == 'match' %}<span class="badge green">تطابق دارد</span>
+            {% elif call.verdict == 'partial' %}<span class="badge amber">تطابق نسبی</span>
+            {% elif call.verdict == 'mismatch' %}<span class="badge red">عدم تطابق</span>
+            {% else %}<span class="muted small">—</span>{% endif %}
+          </td>
+          <td class="center num">
+            {% if call.status == 'done' and call.score_display %}
+            <strong>{{ call.score_display|fa }}</strong> / ۱۰۰
+            {% else %}<span class="muted">—</span>{% endif %}
+          </td>
+          <td class="nowrap muted small">{% jalali_full call.created_at %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty">
+      <p><strong>هنوز مکالمه‌ای ثبت نشده است.</strong></p>
+      <p class="muted small">فایل‌های صوتی مکالمه را در پوشهٔ <code>media/calls</code> بگذارید و از «ورود از پوشه» به کارتابل/وظیفهٔ مرتبط وصل کنید، یا مستقیماً آپلود کنید.</p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+{% if page_obj.paginator.num_pages > 1 %}
+<div class="toolbar" style="justify-content:center;">
+  {% if page_obj.has_previous %}<a class="chip" href="?page={{ page_obj.previous_page_number }}{% if q %}&q={{ q }}{% endif %}{% if status %}&status={{ status }}{% endif %}">قبلی</a>{% endif %}
+  <span class="muted small">صفحهٔ {{ page_obj.number|fa }} از {{ page_obj.paginator.num_pages|fa }}</span>
+  {% if page_obj.has_next %}<a class="chip" href="?page={{ page_obj.next_page_number }}{% if q %}&q={{ q }}{% endif %}{% if status %}&status={{ status }}{% endif %}">بعدی</a>{% endif %}
+</div>
+{% endif %}
+
+{% endblock %}
+
+{% block extra_js %}
+{% if counts.pending or counts.processing %}
+<script>
+  // تا وقتی کار در صف/پردازش است، فهرست خودبه‌خود تازه شود
+  setTimeout(function () { location.reload(); }, 10000);
+</script>
+{% endif %}
+{% endblock %}

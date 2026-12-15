@@ -3,7 +3,7 @@
 
 {% block title %}کارتابل‌ها{% endblock %}
 {% block page_title %}کارتابل‌های تیم{% endblock %}
-{% block page_sub %}جابه‌جایی جایگاه کارتابل‌ها، امتیازدهی به هر مرحله و انتقال مسئولیت بین فروشنده‌ها{% endblock %}
+{% block page_sub %}جابه‌جایی جایگاه کارتابل‌ها، امتیازدهی، انتقال مسئولیت و تطبیق ویس مکالمه با کارتابل{% endblock %}
 
 {% block page_actions %}
 <a class="btn btn-sm" href="{% url 'panel:scores' %}">{% svg_icon "trending-up" %} جدول امتیاز</a>
@@ -26,6 +26,7 @@
     </select>
   </label>
   <span class="badge purple">مجموع ارزش: {{ total_value|toman_short }}</span>
+  {% if pending_calls %}<span class="badge blue">{% svg_icon "phone" %} {{ pending_calls|length|fa }} مکالمه در صف/در حال تحلیل</span>{% endif %}
   <span class="muted small">برای جابه‌جایی، کارت را بکشید و در ستون مقصد رها کنید</span>
 </form>
 
@@ -134,6 +135,70 @@
         </div>
         {% endif %}
 
+        {# تطبیق ویس مکالمه با کارتابل: نتیجهٔ آخرین تحلیل + درخواست تازه #}
+        {% if deal.latest_call %}
+        <div class="kb-card-meta" style="gap:5px;flex-wrap:wrap;">
+          {% with call=deal.latest_call %}
+            {% if call.status == 'done' %}
+              {% if call.verdict == 'match' %}<span class="badge green" title="نتیجهٔ تحلیل ویس">{% svg_icon "phone" %} تطابق ویس: دارد</span>
+              {% elif call.verdict == 'partial' %}<span class="badge amber" title="نتیجهٔ تحلیل ویس">{% svg_icon "phone" %} تطابق ویس: نسبی</span>
+              {% elif call.verdict == 'mismatch' %}<span class="badge red" title="نتیجهٔ تحلیل ویس">{% svg_icon "phone" %} تطابق ویس: ندارد</span>
+              {% else %}<span class="badge" title="نتیجهٔ تحلیل ویس">{% svg_icon "phone" %} تطابق ویس: نامشخص</span>{% endif %}
+              {% if call.score_display %}<span class="badge blue">امتیاز تطابق: {{ call.score_display|fa }}/۱۰۰</span>{% endif %}
+            {% elif call.status == 'error' %}
+              <span class="badge red" title="{{ call.error_message|truncatechars:120 }}">{% svg_icon "phone" %} خطا در تحلیل ویس</span>
+            {% else %}
+              <span class="badge amber" data-audit-status="{{ call.pk }}">
+                {% if call.status == 'processing' %}{% svg_icon "phone" %} در حال تحلیل ویس…{% else %}{% svg_icon "phone" %} در صف تحلیل ویس{% endif %}
+              </span>
+            {% endif %}
+            <a class="btn btn-sm btn-ghost" href="{% url 'callaudit:detail' call.pk %}">{% svg_icon "search" %} گزارش تطبیق</a>
+          {% endwith %}
+        </div>
+        {% if deal.latest_call.status == 'done' and deal.latest_call.analysis_data.summary %}
+        <div class="small muted" style="margin-top:4px;">{{ deal.latest_call.analysis_data.summary|truncatechars:140 }}</div>
+        {% endif %}
+        {% endif %}
+
+        <details class="kb-card-foot" style="border-top:none;padding-top:2px;">
+          <summary class="btn btn-sm btn-ghost" style="width:100%;">{% svg_icon "phone" %} تطبیق با ویس</summary>
+          <form method="post" action="{% url 'panel:voice-audit' deal.pk %}" enctype="multipart/form-data" style="margin-top:7px;display:grid;gap:6px;">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+            <label class="field mb0" style="margin:0;">
+              <span class="small">آپلود فایل صوتی مکالمه</span>
+              <input class="input" type="file" name="audio" accept=".wav,.mp3,.m4a,.ogg,.opus,.flac,.webm,.mp4,.aac">
+            </label>
+            {% if folder_files %}
+            <label class="field mb0" style="margin:0;">
+              <span class="small">یا انتخاب از پوشهٔ مکالمات (media/calls)</span>
+              <select class="input" name="folder_audio">
+                <option value="">— انتخاب فایل —</option>
+                {% for rel, name, size in folder_files %}
+                <option value="{{ rel }}">{{ name }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            {% endif %}
+            {% if deal.audit_tasks %}
+            <label class="field mb0" style="margin:0;">
+              <span class="small">وظیفهٔ مرتبط (اختیاری)</span>
+              <select class="input" name="task">
+                <option value="">— بدون وظیفهٔ مشخص —</option>
+                {% for t in deal.audit_tasks %}
+                <option value="{{ t.pk }}">{{ t.title|truncatechars:48 }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            {% endif %}
+            <label class="field mb0" style="margin:0;">
+              <span class="small">عنوان مکالمه (اختیاری)</span>
+              <input class="input" type="text" name="title" placeholder="مثلاً: تماس پیگیری با مشتری">
+            </label>
+            <button type="submit" class="btn btn-sm btn-primary btn-block">{% svg_icon "check" %} ثبت درخواست تطبیق</button>
+          </form>
+        </details>
+
         {# انتقال مسئولیت کارتابل #}
         <form method="post" action="{% url 'panel:assign' deal.pk %}" class="kb-card-foot" data-confirm="مالکیت این کارتابل منتقل شود؟">
           {% csrf_token %}
@@ -170,6 +235,33 @@
     <a class="btn btn-primary btn-sm" href="{% url 'deals:create' %}" style="margin-top:12px">ثبت معامله</a>
   </div>
 </div>
+{% endif %}
+
+{% if pending_calls %}
+<script>
+(function () {
+  var ids = [{% for pk in pending_calls %}{{ pk }}{% if not forloop.last %},{% endif %}{% endfor %}];
+  var base = '{% url "callaudit:detail" 0 %}'.replace('/0/', '/');
+  var tries = 0;
+  var timer = setInterval(function () {
+    if (++tries > 240) { clearInterval(timer); return; }
+    Promise.all(ids.map(function (pk) {
+      return fetch(base + pk + '/status/', { credentials: 'same-origin' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .catch(function () { return null; });
+    })).then(function (results) {
+      var settled = false;
+      results.forEach(function (res, i) {
+        if (!res) return;
+        if (res.status === 'done' || res.status === 'error') { settled = true; return; }
+        var el = document.querySelector('[data-audit-status="' + ids[i] + '"]');
+        if (el) el.textContent = res.status === 'processing' ? 'در حال تحلیل ویس…' : 'در صف تحلیل ویس';
+      });
+      if (settled) { clearInterval(timer); location.reload(); }
+    });
+  }, 15000);
+})();
+</script>
 {% endif %}
 
 {% endblock %}

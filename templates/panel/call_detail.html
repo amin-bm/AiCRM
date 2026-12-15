@@ -1,0 +1,222 @@
+{% extends "panel/base.html" %}
+{% load ui_tags %}
+
+{% block title %}مکالمه: {{ call.title|default:call.audio.name }}{% endblock %}
+{% block page_title %}{{ call.title|default:"مکالمهٔ صوتی" }}{% endblock %}
+{% block page_sub %}
+  {% if call.member %}فروشنده: {{ call.member.get_full_name|default:call.member.username }} ·{% endif %}
+  {% if call.deal %}کارتابل: {{ call.deal.title }} ·{% endif %}
+  {% if call.task %}وظیفه: {{ call.task.title }}{% endif %}
+{% endblock %}
+
+{% block page_actions %}
+<form method="post" action="{% url 'callaudit:requeue' call.pk %}" style="display:inline;">
+  {% csrf_token %}
+  <button type="submit" class="btn btn-sm">{% svg_icon "zap" %} اجرای دوباره</button>
+</form>
+<form method="post" action="{% url 'callaudit:delete' call.pk %}" style="display:inline;"
+      onsubmit="return confirm('رکورد این مکالمه حذف شود؟ فایل صوتی در پوشه باقی می‌ماند.');">
+  {% csrf_token %}
+  <button type="submit" class="btn btn-sm btn-danger">{% svg_icon "trash" %} حذف</button>
+</form>
+<a class="btn btn-sm" href="{% url 'callaudit:list' %}">{% svg_icon "x" %} بازگشت به فهرست</a>
+{% endblock %}
+
+{% block content %}
+
+{# ---------------- وضعیت و پلیر ---------------- #}
+<div class="card" style="margin-bottom:16px;">
+  <div class="card-body">
+    <div class="flex-between" style="flex-wrap:wrap;gap:8px;">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        {% if call.status == 'pending' %}<span class="badge amber">در صف تحلیل</span>
+        {% elif call.status == 'processing' %}<span class="badge blue">در حال تحلیل</span>
+        {% elif call.status == 'done' %}<span class="badge green">تحلیل شد</span>
+        {% else %}<span class="badge red">خطا</span>{% endif %}
+
+        {% if call.status == 'done' %}
+          {% if call.verdict == 'match' %}<span class="badge solid">{% svg_icon "check-circle" %} تطابق دارد</span>
+          {% elif call.verdict == 'partial' %}<span class="badge amber">تطابق نسبی</span>
+          {% elif call.verdict == 'mismatch' %}<span class="badge red">عدم تطابق</span>
+          {% else %}<span class="badge">نامشخص</span>{% endif %}
+          {% if call.score_display %}<span class="badge purple">امتیاز {{ call.score_display|fa }} از ۱۰۰</span>{% endif %}
+        {% endif %}
+      </div>
+      <span class="muted small">
+        {% if call.created_by %}ثبت‌کننده: {{ call.created_by.get_full_name|default:call.created_by.username }} ·{% endif %}
+        {% jalali_full call.created_at %}
+        {% if call.call_date %} · تاریخ مکالمه: {% jalali_full call.call_date %}{% endif %}
+      </span>
+    </div>
+
+    {% if call.status == 'pending' or call.status == 'processing' %}
+    <div class="note-box" id="analysis-wait" style="margin-top:10px;">
+      {% svg_icon "clock" %} تحلیل در حال انجام است (گفتار→متن، تفکیک گویندگان و مقایسه با کارتابل/وظیفه توسط مدل‌های لوکال).
+      این صفحه هر ۵ ثانیه به‌صورت خودکار تازه می‌شود — بسته به طول مکالمه ممکن است چند دقیقه طول بکشد.
+    </div>
+    {% endif %}
+
+    {% if call.status == 'error' and call.error_message %}
+    <div class="note-box" style="margin-top:10px;border-color:#f7d2d2;background:#fdf2f2;">
+      {% svg_icon "flag" %} <strong>خطا در تحلیل:</strong> {{ call.error_message }}
+      <div class="muted small" style="margin-top:4px;">با «اجرای دوباره» می‌توانید تحلیل را تکرار کنید. جزئیات کامل در <code>callaudit/logs/worker.log</code> است.</div>
+    </div>
+    {% endif %}
+
+    <audio controls preload="metadata" src="{{ call.audio.url }}" style="width:100%;margin-top:12px;"></audio>
+    <div class="muted small" style="margin-top:4px;">فایل: {{ call.audio.name }}</div>
+  </div>
+</div>
+
+{# ---------------- نتیجهٔ تحلیل ---------------- #}
+{% if call.analysis_data or call.analysis %}
+<div class="card" style="margin-bottom:16px;">
+  <div class="card-head">
+    <h2>{% svg_icon "check-circle" %} نتیجهٔ تحلیل تطابق (Qwen4 لوکال)</h2>
+    {% if call.score_display %}<span class="badge solid">{{ call.score_display|fa }} / ۱۰۰</span>{% endif %}
+  </div>
+  <div class="card-body">
+    {% with ad=call.analysis_data %}
+    {% if ad.summary %}<p>{{ ad.summary }}</p>{% endif %}
+
+    {% if ad.aligned_points %}
+    <h3 style="font-size:13px;margin:12px 0 4px;">{% svg_icon "check-circle" %} موارد منطبق با کارتابل/وظیفه</h3>
+    <ul style="margin:0;padding-inline-start:20px;">
+      {% for p in ad.aligned_points %}<li>{{ p }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+
+    {% if ad.discrepancies %}
+    <h3 style="font-size:13px;margin:12px 0 4px;">{% svg_icon "flag" %} موارد مغایر یا ناقص</h3>
+    <ul style="margin:0;padding-inline-start:20px;">
+      {% for p in ad.discrepancies %}<li>{{ p }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+
+    {% if ad.unfulfilled_instructions %}
+    <h3 style="font-size:13px;margin:12px 0 4px;">{% svg_icon "clock" %} دستورالعمل‌های انجام‌نشده</h3>
+    <ul style="margin:0;padding-inline-start:20px;">
+      {% for p in ad.unfulfilled_instructions %}<li>{{ p }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+
+    {% if ad.seller_claims %}
+    <h3 style="font-size:13px;margin:12px 0 4px;">{% svg_icon "user" %} قول‌ها و ادعاهای فروشنده در مکالمه</h3>
+    <ul style="margin:0;padding-inline-start:20px;">
+      {% for p in ad.seller_claims %}<li>{{ p }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+
+    {% if ad.recommendation %}
+    <div class="note-box" style="margin-top:12px;">{% svg_icon "zap" %} <strong>توصیه به مدیر فروش:</strong> {{ ad.recommendation }}</div>
+    {% endif %}
+    {% endwith %}
+
+    {% if not call.analysis_data and call.analysis %}
+    <div style="white-space:pre-wrap;font-size:13px;line-height:2;">{{ call.analysis }}</div>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
+{# ---------------- متن پیاده‌سازی‌شده ---------------- #}
+{% if seg_rows %}
+<div class="card" style="margin-bottom:16px;">
+  <div class="card-head">
+    <h2>{% svg_icon "phone" %} متن پیاده‌سازی‌شدهٔ مکالمه (faster-whisper)</h2>
+    <span class="muted small">{{ seg_rows|length|fa }} قطعه</span>
+  </div>
+  <div class="card-body tight">
+    <div class="list">
+      {% for row in seg_rows %}
+      <div class="list-item">
+        <div class="list-item-main">
+          <strong>{{ row.text }}</strong>
+          <span>
+            {% if row.speaker %}<span class="badge blue" style="margin-inline-end:6px;">{{ row.speaker }}</span>{% endif %}
+            <span class="nowrap">{{ row.time }}</span>
+          </span>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{# ---------------- اسنپ‌شات کارتابل/وظیفه ---------------- #}
+{% with snap=call.context_snapshot %}
+{% if snap.deal or snap.task or snap.member %}
+<div class="card" style="margin-bottom:16px;">
+  <div class="card-head">
+    <h2>{% svg_icon "target" %} وضعیت منجمدِ کارتابل/وظیفه هنگام صف</h2>
+    <span class="muted small">مبنای مقایسهٔ تحلیل — {{ snap.taken_at|slice:":19" }}</span>
+  </div>
+  <div class="card-body">
+    {% if snap.member %}<p class="mb0"><strong>فروشنده:</strong> {{ snap.member.name }}</p>{% endif %}
+    {% if snap.deal %}
+    <p class="mb0" style="margin-top:8px;"><strong>کارتابل:</strong> {{ snap.deal.title }}
+      {% if snap.deal.stage %} · مرحله: {{ snap.deal.stage }}{% endif %}
+      {% if snap.deal.value %} · <span class="nowrap">{{ snap.deal.value|fa }} تومان</span>{% endif %}
+      {% if snap.deal.contact %} · مشتری: {{ snap.deal.contact }}{% endif %}
+      {% if snap.deal.company %} · {{ snap.deal.company }}{% endif %}
+      {% if snap.deal.expected_close %} · بستن مورد انتظار: {{ snap.deal.expected_close|slice:":10" }}{% endif %}
+    </p>
+    {% if snap.deal.notes %}<p class="muted small" style="white-space:pre-wrap;">{{ snap.deal.notes }}</p>{% endif %}
+    {% endif %}
+    {% if snap.task %}
+    <p class="mb0" style="margin-top:8px;"><strong>وظیفه:</strong> {{ snap.task.title }}
+      · {% if snap.task.done %}<span class="badge green">انجام‌شده</span>{% else %}<span class="badge amber">انجام‌نشده</span>{% endif %}
+      {% if snap.task.priority %} · اولویت: {{ snap.task.priority }}{% endif %}
+      {% if snap.task.due_date %} · سررسید: {{ snap.task.due_date|slice:":10" }}{% endif %}
+    </p>
+    {% if snap.task.comments %}
+    <ul style="margin:4px 0 0;padding-inline-start:20px;">
+      {% for c in snap.task.comments %}<li class="muted small"><strong>{{ c.author }}:</strong> {{ c.body }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+{% endwith %}
+
+{# ---------------- اطلاعات خط لوله ---------------- #}
+{% with pi=call.pipeline_info %}
+{% if pi %}
+<p class="muted small">
+  {% svg_icon "zap" %} خط لوله:
+  {% if pi.stt %}STT={{ pi.stt }} ·{% endif %}
+  {% if pi.language %}زبان={{ pi.language }} ·{% endif %}
+  {% if pi.audio_seconds %}مدت فایل={{ pi.audio_seconds }}ثانیه ·{% endif %}
+  {% if pi.diarization %}تفکیک={{ pi.diarization }} ({{ pi.speakers|default:0|fa }} گوینده) ·{% endif %}
+  {% if pi.stt_seconds %}زمان STT={{ pi.stt_seconds }}ث ·{% endif %}
+  {% if pi.diarize_seconds %}زمان تفکیک={{ pi.diarize_seconds }}ث ·{% endif %}
+  {% if pi.llm_seconds %}زمان تحلیل={{ pi.llm_seconds }}ث ·{% endif %}
+  {% if pi.llm %}مدل={{ pi.llm }}{% endif %}
+</p>
+{% endif %}
+{% endwith %}
+
+{% endblock %}
+
+{% block extra_js %}
+{% if call.status == 'pending' or call.status == 'processing' %}
+<script>
+  (function () {
+    var url = "{% url 'callaudit:status' call.pk %}";
+    var iv = setInterval(function () {
+      fetch(url, { headers: { 'X-Requested-With': 'fetch' } })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (d.status === 'done' || d.status === 'error') {
+            clearInterval(iv);
+            location.reload();
+          }
+        })
+        .catch(function () { /* شبکه موقتاً قطع است؛ در نوبت بعد تلاش می‌کنیم */ });
+    }, 5000);
+  })();
+</script>
+{% endif %}
+{% endblock %}

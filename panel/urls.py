@@ -18,6 +18,7 @@ urlpatterns = [
     path('deals/<int:pk>/score/', views.deal_score, name='score'),
     path('deals/<int:pk>/score/<int:score_pk>/delete/', views.score_delete, name='score-delete'),
     path('deals/<int:pk>/assign/', views.deal_assign, name='assign'),
+    path('deals/<int:pk>/voice-audit/', views.deal_voice_audit, name='voice-audit'),
     path('tasks/', views.panel_tasks, name='tasks'),
     path('tasks/create/', views.panel_task_create, name='task-create'),
     path('tasks/<int:pk>/assign/', views.task_assign, name='task-assign'),

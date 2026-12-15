@@ -50,6 +50,7 @@ INSTALLED_APPS = [
     'companies',
     'deals',
     'tasks',
+    'callaudit',
 ]
 
 MIDDLEWARE = [
@@ -143,6 +144,46 @@ USE_TZ = True
 STATIC_URL = 'static/'
 
 STATICFILES_DIRS = [BASE_DIR / 'static']
+
+
+# Media — فایل‌های صوتی مکالمات (callaudit) در media/calls نگهداری می‌شوند.
+
+MEDIA_URL = 'media/'
+MEDIA_ROOT = BASE_DIR / 'media'
+
+
+# --- تحلیل مکالمات (callaudit) ---
+# همه قابل بازنویسی با متغیرهای محیطی همان نام.
+#
+# خط لولهٔ تحلیل کاملاً لوکال است:
+#   • گفتار→متن: faster-whisper large-v3  (CALLAUDIT_WHISPER_DIR)
+#   • تفکیک گوینده: pyannote (اختیاری/توکن HF) → ECAPA-voxceleb (CALLAUDIT_ECAPA_DIR)
+#   • تحلیل: Qwen4-35B-A3B روی llama-server لوکال (CALLAUDIT_LLM_URL)
+
+CALLAUDIT_AUTO_START_WORKER = os.environ.get('CALLAUDIT_AUTO_START_WORKER', '1') == '1'
+
+# پایتونِ اجرای worker (torch/faster-whisper/speechbrain روی آن نصب باشد).
+# خالی = همان پایتونی که جنگو با آن اجرا می‌شود.
+CALLAUDIT_WORKER_PYTHON = os.environ.get(
+    'CALLAUDIT_WORKER_PYTHON',
+    r'C:\Users\Axis.market\AppData\Local\Programs\Python\Python313\python.exe',
+)
+
+# سرور مدل زبانی (llama.cpp) — مدل Qwen4 از D:\ollama\models خوانده می‌شود.
+CALLAUDIT_LLM_URL = os.environ.get('CALLAUDIT_LLM_URL', 'http://127.0.0.1:11435')
+CALLAUDIT_LLM_MODEL = os.environ.get('CALLAUDIT_LLM_MODEL', 'qwen4-local')
+CALLAUDIT_MODELS_DIR = os.environ.get('CALLAUDIT_MODELS_DIR', r'D:\ollama\models')
+CALLAUDIT_WHISPER_DIR = os.environ.get(
+    'CALLAUDIT_WHISPER_DIR', str(Path(CALLAUDIT_MODELS_DIR) / 'faster-whisper-large-v3'))
+CALLAUDIT_ECAPA_DIR = os.environ.get(
+    'CALLAUDIT_ECAPA_DIR', str(Path(CALLAUDIT_MODELS_DIR) / 'speechbrain' / 'spkrec-ecapa-voxceleb'))
+CALLAUDIT_PYANNOTE_DIR = os.environ.get(
+    'CALLAUDIT_PYANNOTE_DIR', str(Path(CALLAUDIT_MODELS_DIR) / 'pyannote'))
+# لایه‌های روی GPU؛ ۰ = CPU (پیش‌فرض، چون GPU در استفادهٔ دیگری است).
+CALLAUDIT_LLM_NGL = os.environ.get('CALLAUDIT_LLM_NGL', '0')
+CALLAUDIT_LLM_CTX = os.environ.get('CALLAUDIT_LLM_CTX', '16384')
+# آستانهٔ خوشه‌بندی گوینده‌ها در پشتیبان ECAPA (۰ تا ۱؛ بالاتر = گویندگان کمتر).
+CALLAUDIT_DIARIZE_THRESHOLD = float(os.environ.get('CALLAUDIT_DIARIZE_THRESHOLD', '0.5'))
 
 
 # Auth / UX settings

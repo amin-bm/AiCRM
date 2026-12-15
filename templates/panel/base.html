@@ -41,6 +41,9 @@
       <a class="pl-link {% if active_page == 'scores' %}is-active{% endif %}" href="{% url 'panel:scores' %}">
         {% svg_icon "trending-up" %}<span>امتیازها</span>
       </a>
+      <a class="pl-link {% if active_page == 'calls' %}is-active{% endif %}" href="{% url 'callaudit:list' %}">
+        {% svg_icon "phone" %}<span>تحلیل مکالمات</span>
+      </a>
 
       <span class="pl-nav-label">تیم</span>
 

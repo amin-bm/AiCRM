@@ -16,3 +16,9 @@ venv/
 .DS_Store
 .idea/
 .vscode/
+
+# Media (call audio) & callaudit worker artifacts
+media/
+callaudit/logs/
+callaudit/worker_status.json
+*.log

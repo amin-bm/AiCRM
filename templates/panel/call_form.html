@@ -1,0 +1,92 @@
+{% extends "panel/base.html" %}
+{% load ui_tags %}
+
+{% block title %}{% if mode == 'upload' %}آپلود مکالمهٔ جدید{% else %}ورود از پوشهٔ مکالمات{% endif %}{% endblock %}
+{% block page_title %}{% if mode == 'upload' %}آپلود مکالمهٔ جدید{% else %}ورود فایل از پوشهٔ مکالمات{% endif %}{% endblock %}
+{% block page_sub %}فایل صوتی را به فروشنده و کارتابل/وظیفهٔ مرتبط وصل کنید تا در صف تحلیل لوکال قرار بگیرد{% endblock %}
+
+{% block content %}
+
+<div class="card" style="max-width:760px;">
+  <div class="card-head">
+    <h2>{% svg_icon "phone" %} مشخصات مکالمه</h2>
+  </div>
+  <div class="card-body">
+    <form method="post" {% if mode == 'upload' %}enctype="multipart/form-data"{% endif %}>
+      {% csrf_token %}
+      {% if form.non_field_errors %}
+      <div class="errors">{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>
+      {% endif %}
+
+      <label class="field">
+        <span>{{ form.title.label }}</span>
+        {{ form.title }}
+        {% if form.title.errors %}<ul class="errorlist">{% for e in form.title.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+        <span class="helptext">اختیاری — اگر خالی بماند، نام فایل صوتی نشان داده می‌شود.</span>
+      </label>
+
+      {% if mode == 'upload' %}
+      <label class="field">
+        <span>{{ form.audio.label }}</span>
+        <input class="input" type="file" name="audio" required
+               accept=".wav,.mp3,.m4a,.ogg,.opus,.flac,.webm,.mp4,.aac">
+        {% if form.audio.errors %}<ul class="errorlist">{% for e in form.audio.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+        <span class="helptext">فرمت‌های مجاز: wav, mp3, m4a, ogg, opus, flac, webm, mp4, aac — حداکثر ۵۰۰ مگابایت.</span>
+      </label>
+      {% else %}
+      <label class="field">
+        <span>{{ form.audio.label }}</span>
+        <select class="input" name="audio" required>
+          <option value="">— انتخاب فایل —</option>
+          {% for value, label in form.audio.field.choices %}
+          <option value="{{ value }}">{{ label }}</option>
+          {% endfor %}
+        </select>
+        {% if form.audio.errors %}<ul class="errorlist">{% for e in form.audio.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+        {% if not form.audio.field.choices %}
+        <span class="helptext">پوشهٔ <code>media/calls</code> خالی است یا همهٔ فایل‌های آن قبلاً وارد شده‌اند. فایل‌های صوتی را در این پوشه بگذارید و صفحه را تازه کنید.</span>
+        {% else %}
+        <span class="helptext">فایل‌هایی که هنوز به مکالمه‌ای وصل نشده‌اند.</span>
+        {% endif %}
+      </label>
+      {% endif %}
+
+      <div class="form-grid">
+        <label class="field">
+          <span>{{ form.member.label }}</span>
+          {{ form.member }}
+          {% if form.member.errors %}<ul class="errorlist">{% for e in form.member.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+          <span class="helptext">فروشندهٔ مکالمه — برای تشخیص گویندهٔ او در تحلیل استفاده می‌شود.</span>
+        </label>
+        <label class="field">
+          <span>{{ form.deal.label }}</span>
+          {{ form.deal }}
+          {% if form.deal.errors %}<ul class="errorlist">{% for e in form.deal.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+        </label>
+        <label class="field">
+          <span>{{ form.task.label }}</span>
+          {{ form.task }}
+          {% if form.task.errors %}<ul class="errorlist">{% for e in form.task.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+        </label>
+        <label class="field">
+          <span>{{ form.call_date.label }}</span>
+          {{ form.call_date }}
+          {% if form.call_date.errors %}<ul class="errorlist">{% for e in form.call_date.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+        </label>
+      </div>
+
+      <div class="note-box" style="margin:12px 0;">
+        {% svg_icon "zap" %} پس از ثبت، مکالمه در <strong>صف تحلیل</strong> قرار می‌گیرد:
+        Whisper فایل را به متن تبدیل می‌کند، گویندگان تفکیک می‌شوند و Qwen4 متن را با
+        کارتابل/وظیفهٔ متصل مقایسه و حکم تطابق (با امتیاز ۰ تا ۱۰۰) برمی‌گرداند.
+      </div>
+
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">{% svg_icon "check-circle" %} ثبت و قرارگیری در صف تحلیل</button>
+        <a class="btn" href="{% url 'callaudit:list' %}">انصراف</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% endblock %}

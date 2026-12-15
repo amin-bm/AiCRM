@@ -1,6 +1,7 @@
-"""پنل مدیریت: عملکرد تیم، وظایف، کارتابل‌ها و امتیازدهی."""
+"""پنل مدیریت: عملکرد تیم، وظایف، کارتابل‌ها، امتیازدهی و تطبیق ویس."""
 from decimal import Decimal
 
+from django.conf import settings
 from django.contrib import messages
 from django.db.models import Avg, Count, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
@@ -17,6 +18,10 @@ from accounts.scoping import (
 from deals.models import Deal, DealScore
 from deals.stages import OPEN_STAGES, STAGE_COLORS
 from tasks.models import Task, TaskComment
+
+from callaudit import services as callaudit_services
+from callaudit.forms import DealVoiceAuditForm, audio_files_in_folder
+from callaudit.models import CallSession
 
 from .forms import DealAssignForm, DealScoreForm, PanelTaskForm, TaskAssignForm, TaskCommentForm
 
@@ -400,28 +405,45 @@ def panel_employee(request, pk):
 
 @manager_required
 def panel_board(request):
-    """بورد کل کارتابل‌ها با فیلتر فروشنده + امکان امتیاز و انتقال مسئولیت."""
+    """بورد کل کارتابل‌ها با فیلتر فروشنده + امتیاز، انتقال مسئولیت و تطبیق ویس."""
     owner_id = request.GET.get('owner') or ''
-    deals_qs = scoped_deals(request.active_company).select_related('company', 'contact', 'owner')
+    company = request.active_company
+    deals_qs = scoped_deals(company).select_related('company', 'contact', 'owner')
     if owner_id.isdigit():
         deals_qs = deals_qs.filter(owner_id=int(owner_id))
     deals = list(deals_qs)
     score_map = _score_map(deals)
-    for deal in deals:
-        deal.score_map = score_map.get(deal.pk, {})
+    deal_ids = [d.pk for d in deals]
+
+    # تطبیق ویس: وظایف هر کارتابل، آخرین مکالمهٔ هر کارتابل و فایل‌های منتظر پوشه
+    folder_files = audio_files_in_folder()
+    tasks_by_deal, latest_call, pending_calls = {}, {}, []
+    if deal_ids:
+        for task in scoped_tasks(company).filter(deal_id__in=deal_ids).order_by('-created_at'):
+            tasks_by_deal.setdefault(task.deal_id, []).append(task)
+        for call in CallSession.objects.filter(deal_id__in=deal_ids).order_by('-created_at')[:600]:
+            latest_call.setdefault(call.deal_id, call)
+            if call.status in (CallSession.Status.PENDING, CallSession.Status.PROCESSING):
+                pending_calls.append(call.pk)
+        pending_calls = pending_calls[:60]
 
     for deal in deals:
+        deal.score_map = score_map.get(deal.pk, {})
         deal.score_form = DealScoreForm(deal=deal, prefix='score')
-        deal.assign_form = DealAssignForm(initial={'owner': deal.owner_id}, company=request.active_company)
+        deal.assign_form = DealAssignForm(initial={'owner': deal.owner_id}, company=company)
+        deal.latest_call = latest_call.get(deal.pk)
+        deal.audit_tasks = tasks_by_deal.get(deal.pk, [])
 
     return render(request, 'panel/board.html', {
         'active_page': 'board',
         'columns': _deal_columns(deals),
-        'members': assignable_members(request.active_company),
+        'members': assignable_members(company),
         'selected_owner': owner_id,
         'total': len(deals),
         'total_value': sum(d.value for d in deals),
         'stages': list(Deal.Stage.choices),
+        'folder_files': folder_files,
+        'pending_calls': pending_calls,
     })
 
 
@@ -543,6 +565,53 @@ def deal_assign(request, pk):
 
 def _who(user):
     return user.get_full_name() or user.username
+
+
+@manager_required
+@require_POST
+def deal_voice_audit(request, pk):
+    """ثبت درخواست تطبیق ویس برای یک کارتابل، مستقیم از بورد مدیر.
+
+    فایل صوتی (آپلود یا انتخاب از پوشهٔ media/calls) به همان کارتابل وصل و
+    در صف تحلیل AI Worker قرار می‌گیرد؛ نتیجه روی کارتابل نمایش داده می‌شود.
+    """
+    deal = get_object_or_404(Deal, pk=pk)
+    if not _guard_deal(request, deal):
+        return _back(request, 'panel:board')
+    company = getattr(request, 'active_company', None)
+    form = DealVoiceAuditForm(
+        request.POST, request.FILES, company=company, deal=deal,
+        folder_files=audio_files_in_folder(),
+    )
+    if not form.is_valid():
+        for errs in form.errors.values():
+            for err in errs:
+                messages.error(request, f'تطبیق ویس «{deal.title}»: {err}')
+        return _back(request, 'panel:board')
+
+    call = CallSession(
+        tenant=deal.tenant or company,
+        title=form.cleaned_data.get('title') or f'تطبیق ویس — {deal.title}',
+        member=deal.owner,
+        deal=deal,
+        task=form.cleaned_data.get('task'),
+        status=CallSession.Status.PENDING,
+        created_by=request.user,
+    )
+    upload = form.cleaned_data.get('audio')
+    if upload:
+        call.audio = upload
+    else:
+        call.audio.name = form.cleaned_data['folder_audio']
+    call.save()
+    callaudit_services.refresh_snapshot(call)
+
+    msg = f'درخواست تطبیق ویس کارتابل «{deal.title}» ثبت شد و در صف تحلیل قرار گرفت.'
+    if getattr(settings, 'CALLAUDIT_AUTO_START_WORKER', True):
+        ok, wmsg = callaudit_services.spawn_worker()
+        msg += f' {wmsg}' if ok else ''
+    messages.success(request, msg)
+    return _back(request, 'panel:board')
 
 
 # ------------------------------------------------------------------ وظایف

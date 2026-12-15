@@ -1,0 +1,6 @@
+FROM D:\ollama\models\Qwen4-35B-A3B-UD-Q4_K_S-00001-of-00002.gguf
+FROM D:\ollama\models\Qwen4-35B-A3B-UD-Q4_K_S-00002-of-00002.gguf
+
+PARAMETER num_ctx 16384
+PARAMETER temperature 0.2
+PARAMETER top_p 0.9

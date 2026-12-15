@@ -1,12 +1,18 @@
 # -*- coding: utf-8 -*-
 """سناریوی کامل چندکاربره: ثبت‌نام، افزودن با کد اختصاصی، تیم، امتیاز،
 وظایف، تفکیک تنانت و سوییچ شرکت."""
+import os
+import shutil
+import tempfile
+
 from django.contrib.auth.models import User
-from django.test import TestCase
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
 from accounts.models import CODE_ALPHABET, CODE_LENGTH, CompanyMember, Role, Status
+from callaudit.models import CallSession
 from companies.models import Company
 from deals.models import Deal, DealScore
 from tasks.models import Task
@@ -415,3 +421,114 @@ class TaskWorkflowTests(TestCase):
         comment = task.comments.first()
         self.assertEqual(comment.author, self.manager_a)
         self.assertEqual(comment.body, 'قبل از ظهر تماس بگیر.')
+
+
+@override_settings(CALLAUDIT_AUTO_START_WORKER=False)
+class BoardVoiceAuditTests(TestCase):
+    """درخواست تطبیق ویس کارتابل از بورد مدیر + نمایش نتیجه روی کارت."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.media_tmp = tempfile.mkdtemp(prefix='board_voice_test_')
+        cls._media_override = override_settings(MEDIA_ROOT=cls.media_tmp)
+        cls._media_override.enable()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._media_override.disable()
+        shutil.rmtree(cls.media_tmp, ignore_errors=True)
+        super().tearDownClass()
+
+    def setUp(self):
+        self.company = Company.objects.create(name='داده‌پرداز آرش')
+        self.manager = User.objects.create_user('boss_v', password=PASSWORD)
+        add_member(self.manager, self.company, role=Role.MANAGER)
+        self.seller = User.objects.create_user('rep_v', password=PASSWORD)
+        add_member(self.seller, self.company)
+        self.deal = Deal.objects.create(
+            title='قرارداد CRM', owner=self.seller, tenant=self.company, value=90_000_000)
+
+    def _put_folder_file(self, name='sample.mp3'):
+        calls_dir = os.path.join(self.media_tmp, 'calls')
+        os.makedirs(calls_dir, exist_ok=True)
+        with open(os.path.join(calls_dir, name), 'wb') as fh:
+            fh.write(b'fake-audio-bytes')
+
+    def test_manager_upload_creates_pending_call(self):
+        self.client.force_login(self.manager)
+        resp = self.client.post(
+            reverse('panel:voice-audit', args=[self.deal.pk]),
+            {'audio': SimpleUploadedFile('call1.mp3', b'RIFFxxxx'),
+             'next': reverse('panel:board')},
+            follow=True,
+        )
+        self.assertEqual(resp.status_code, 200)
+        call = CallSession.objects.get(deal=self.deal)
+        self.assertEqual(call.status, CallSession.Status.PENDING)
+        self.assertEqual(call.member_id, self.seller.pk)      # فروشندهٔ صاحب کارتابل
+        self.assertEqual(call.tenant_id, self.company.pk)     # ایزولاسیون تنانت
+        self.assertEqual(call.created_by_id, self.manager.pk)
+        self.assertEqual(call.title, f'تطبیق ویس — {self.deal.title}')
+        self.assertTrue(call.context_snapshot.get('deal'))    # اسنپ‌شات منجم شده
+        self.assertTrue(call.audio.name.startswith('calls/'))
+
+    def test_folder_audio_selection(self):
+        self._put_folder_file()
+        self.client.force_login(self.manager)
+        self.client.post(
+            reverse('panel:voice-audit', args=[self.deal.pk]),
+            {'folder_audio': 'calls/sample.mp3', 'next': reverse('panel:board')},
+        )
+        call = CallSession.objects.get(deal=self.deal)
+        self.assertEqual(call.audio.name, 'calls/sample.mp3')
+
+    def test_no_audio_rejected(self):
+        self.client.force_login(self.manager)
+        self.client.post(
+            reverse('panel:voice-audit', args=[self.deal.pk]),
+            {'next': reverse('panel:board')},
+        )
+        self.assertEqual(CallSession.objects.count(), 0)
+
+    def test_both_sources_rejected(self):
+        self._put_folder_file('s2.mp3')
+        self.client.force_login(self.manager)
+        self.client.post(
+            reverse('panel:voice-audit', args=[self.deal.pk]),
+            {'audio': SimpleUploadedFile('a.mp3', b'y'),
+             'folder_audio': 'calls/s2.mp3'},
+        )
+        self.assertEqual(CallSession.objects.count(), 0)
+
+    def test_employee_blocked(self):
+        self.client.force_login(self.seller)
+        self.client.post(
+            reverse('panel:voice-audit', args=[self.deal.pk]),
+            {'audio': SimpleUploadedFile('a.mp3', b'y')},
+        )
+        self.assertEqual(CallSession.objects.count(), 0)
+
+    def test_other_company_deal_guarded(self):
+        other = Company.objects.create(name='گردشگری سفر نوین')
+        mgr = User.objects.create_user('boss_other', password=PASSWORD)
+        add_member(mgr, other, role=Role.MANAGER)
+        self.client.force_login(mgr)
+        self.client.post(
+            reverse('panel:voice-audit', args=[self.deal.pk]),
+            {'audio': SimpleUploadedFile('a.mp3', b'y')},
+        )
+        self.assertEqual(CallSession.objects.count(), 0)
+
+    def test_board_shows_latest_verdict(self):
+        CallSession.objects.create(
+            tenant=self.company, deal=self.deal, member=self.seller,
+            title='تماس پیگیری', status=CallSession.Status.DONE,
+            verdict=CallSession.Verdict.MATCH,
+            analysis_data={'score': 82, 'summary': 'مکالمه با کارتابل تطابق دارد.'},
+        )
+        self.client.force_login(self.manager)
+        resp = self.client.get(reverse('panel:board'))
+        self.assertContains(resp, 'تطابق ویس: دارد')
+        self.assertContains(resp, 'گزارش تطبیق')
+        self.assertContains(resp, '۸۲')
