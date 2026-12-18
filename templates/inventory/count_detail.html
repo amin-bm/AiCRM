@@ -1,0 +1,98 @@
+{% extends 'inventory/base.html' %}
+{% load ui_tags %}
+{% block title %}{{ count.number }} | شمارش{% endblock %}
+{% block page_title %}شمارش {{ count.number }}{% endblock %}
+{% block page_sub %}{{ count.warehouse.name }} — {% jalali_short count.date %}{% endblock %}
+{% block content %}
+  {% if count.status == 'draft' and can_apply %}
+    <div class="card">
+      <div class="card-head"><h3>{% svg_icon 'check-circle' %} اعمال اصلاح موجودی</h3></div>
+      <div class="card-body">
+        <form method="post" action="{% url 'inventory:count-apply' count.pk %}">
+          {% csrf_token %}
+          <div class="form-grid">
+            <label class="field"><span>تاریخ سند اصلاح</span>
+              <input class="input" type="date" name="date" value="{{ today|date:'Y-m-d' }}"></label>
+            <label class="field"><span>توضیح</span>
+              <input class="input" type="text" name="note" maxlength="200" placeholder="اختلاف شمارش"></label>
+          </div>
+          <div class="form-actions">
+            <button class="btn btn-primary" type="submit">{% svg_icon 'check-circle' %} اعمال اختلاف در انبار</button>
+            <a class="btn btn-ghost" href="{% url 'inventory:count-list' %}">بازگشت</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  {% endif %}
+
+  <div class="card">
+    <div class="card-head">
+      <h3>{% svg_icon 'check-square' %} اقلام قابل شمارش</h3>
+      <div class="card-head-actions">
+        {% if count.status == 'draft' and products %}
+          <form class="form-inline" method="post" action="{% url 'inventory:count-add-line' count.pk %}">
+            {% csrf_token %}
+            <select class="input" name="product" required>
+              <option value="">— افزودن قلم —</option>
+              {% for p in products %}<option value="{{ p.pk }}">{{ p.name }}{% if p.sku %} ({{ p.sku }}){% endif %}</option>{% endfor %}
+            </select>
+            <button class="btn btn-ghost btn-sm" type="submit">{% svg_icon 'plus' %} افزودن</button>
+          </form>
+        {% endif %}
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="pl-table">
+        <thead><tr><th>کالا</th><th class="num">مانده سیستم</th><th class="num">شمارش‌شده</th><th class="num">اختلاف</th><th>ثبت‌کننده</th><th></th></tr></thead>
+        <tbody>
+        {% for l in lines %}
+          <tr>
+            <td><strong>{{ l.product.name }}</strong><div class="muted small">{{ l.product.unit.name }}</div></td>
+            <td class="num">{% fa l.system_qty %}</td>
+            <td class="num">
+              {% if l.counted_qty is not None %}{% fa l.counted_qty %}{% else %}<span class="muted">—</span>{% endif %}
+            </td>
+            <td class="num">
+              {% if l.counted_qty is not None %}{% fa l.diff %}{% else %}—{% endif %}
+            </td>
+            <td class="small muted">{% if l.counted_by %}{{ l.counted_by.get_full_name|default:l.counted_by.username }}{% else %}—{% endif %}</td>
+            <td class="num">
+              {% if count.status == 'draft' %}
+                <form class="form-inline" method="post" action="{% url 'inventory:count-record' l.pk %}">
+                  {% csrf_token %}
+                  <input class="input" type="text" name="counted_qty" inputmode="decimal" value="{{ l.counted_qty|default:'' }}" placeholder="تعداد">
+                  <button class="btn btn-ghost btn-sm" type="submit">ثبت</button>
+                </form>
+              {% endif %}
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="6"><div class="empty"><p>قلمی برای شمارش اضافه نشده است.</p></div></td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h3>{% svg_icon 'activity' %} گردش کالای ایجادشده</h3></div>
+    <div class="table-wrap">
+      <table class="pl-table">
+        <thead><tr><th>تاریخ</th><th>کالا</th><th class="num">قبل</th><th class="num">بعد</th><th>نوع</th></tr></thead>
+        <tbody>
+        {% for m in movements %}
+          <tr>
+            <td class="nowrap">{% jalali_short m.date %}</td>
+            <td>{{ m.product.name }}</td>
+            <td class="num">{% fa m.qty_before %}</td>
+            <td class="num">{% fa m.qty_after %}</td>
+            <td class="small muted">{{ m.note|default:m.movement_type }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="5"><div class="empty"><p>هنوز تراکنشی از این شمارش ثبت نشده است.</p></div></td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% endblock %}

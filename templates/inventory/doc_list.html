@@ -1,0 +1,85 @@
+{% extends 'inventory/base.html' %}
+{% load ui_tags %}
+
+{% block title %}اسناد انبار{% endblock %}
+{% block page_title %}{% if kind == 'issue' %}حواله‌های انبار{% elif kind == 'receipt' %}رسیدهای انبار{% else %}اسناد انبار{% endif %}{% endblock %}
+{% block page_sub %}پیش‌نویس‌ها پس از تأیید روی موجودی انبار اثر می‌گذارند.{% endblock %}
+{% block page_actions %}
+  {% if can_create %}
+    <a class="btn btn-primary btn-sm" href="{% url 'inventory:doc-create' 'receipt' %}">{% svg_icon 'plus' %} رسید جدید</a>
+    <a class="btn btn-ghost btn-sm" href="{% url 'inventory:doc-create' 'issue' %}">{% svg_icon 'check-square' %} حواله جدید</a>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+  <div class="card">
+    <div class="card-head">
+      <h2>{% svg_icon 'briefcase' %} فهرست اسناد</h2>
+      <div class="card-head-actions">
+        <div class="chip-group">
+          <a class="chip {% if not kind %}is-active{% endif %}" href="{% url 'inventory:doc-list' %}">همه</a>
+          <a class="chip {% if kind == 'receipt' %}is-active{% endif %}" href="{% url 'inventory:doc-list' %}?kind=receipt">رسید</a>
+          <a class="chip {% if kind == 'issue' %}is-active{% endif %}" href="{% url 'inventory:doc-list' %}?kind=issue">حواله</a>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <form class="toolbar" method="get" action="{% url 'inventory:doc-list' %}">
+        {% if kind %}<input type="hidden" name="kind" value="{{ kind }}">{% endif %}
+        <input class="input" type="text" name="q" value="{{ q }}" placeholder="شماره سند، مرجع یا توضیح">
+        <select class="input" name="status">
+          <option value="">همهٔ وضعیت‌ها</option>
+            <option value="draft" {% if status == 'draft' %}selected{% endif %}>پیش‌نویس</option>
+            <option value="approved" {% if status == 'approved' %}selected{% endif %}>تأییدشده</option>
+            <option value="cancelled" {% if status == 'cancelled' %}selected{% endif %}>لغوشده</option>
+        </select>
+        <select class="input" name="warehouse">
+          <option value="">همهٔ انبارها</option>
+          {% for w in warehouses %}
+            <option value="{{ w.pk }}" {% if wh == w.pk|stringformat:"s" %}selected{% endif %}>{{ w.name }}</option>
+          {% endfor %}
+        </select>
+        <button class="btn btn-ghost btn-sm" type="submit">{% svg_icon 'search' %} اعمال</button>
+      </form>
+
+      <div class="table-wrap">
+        <table class="pl-table">
+          <thead>
+            <tr>
+              <th>شماره</th><th>تاریخ</th><th>نوع</th><th>انبار</th>
+              <th>طرف حساب / مرجع</th><th class="center">سند حسابداری</th><th class="center">وضعیت</th><th class="center">عملیات</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for doc in docs %}
+              <tr>
+                <td><span class="code-chip">{% if doc.number %}{% fa doc.number %}{% else %}—{% endif %}</span></td>
+                <td class="nowrap">{% jalali_short doc.date %}</td>
+                <td>{% if doc.kind == 'receipt' %}<span class="badge green">رسید</span>{% else %}<span class="badge amber">حواله</span>{% endif %}</td>
+                <td>{{ doc.warehouse.name }}</td>
+                <td>{{ doc.party.name|default:'—' }}{% if doc.ref %} <span class="muted small">({{ doc.ref }})</span>{% endif %}</td>
+                <td class="center">
+                  {% if doc.voucher %}
+                    {% if can_view_voucher %}
+                      <a class="code-chip" href="{% url 'ledger:voucher_detail' doc.voucher.pk %}" title="مشاهدهٔ سند حسابداری">{% fa doc.voucher.number %}</a>
+                    {% else %}
+                      <span class="code-chip" title="سند حسابداری متصل است (دسترسی مشاهده ندارید)">{% fa doc.voucher.number %}</span>
+                    {% endif %}
+                  {% else %}<span class="muted">—</span>{% endif %}
+                </td>
+                <td class="center">
+                  {% if doc.status == 'approved' %}<span class="badge green">تأییدشده</span>
+                  {% elif doc.status == 'cancelled' %}<span class="badge red">لغوشده</span>
+                  {% else %}<span class="badge blue">پیش‌نویس</span>{% endif %}
+                </td>
+                <td class="center"><a class="btn btn-ghost btn-sm" href="{% url 'inventory:doc-detail' doc.pk %}">جزئیات</a></td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="8" class="center muted">سندی مطابق این فیلترها پیدا نشد.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+{% endblock %}

@@ -13,6 +13,10 @@ urlpatterns = [
     path('companies/', include('companies.urls')),
     path('deals/', include('deals.urls')),
     path('tasks/', include('tasks.urls')),
+    path('reports/', include('finreports.urls')),
+    path('ledger/', include('ledger.urls')),
+    path('trading/', include('trading.urls')),
+    path('warehouse/', include('inventory.urls')),
 ]
 
 # در توسعه فایل‌های صوتی مکالمات (media/calls) از خود runserver سرو می‌شوند.

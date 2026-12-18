@@ -1,0 +1,64 @@
+{% extends 'inventory/base.html' %}
+{% load ui_tags %}
+{% block title %}گزارش انبار | {{ page_title }}{% endblock %}
+{% block page_title %}گزارش انبار{% endblock %}
+{% block page_sub %}وضعیت موجودی، گردش کالا و ارزش ریالی انبارهای تحت دسترسی{% endblock %}
+{% block content %}
+  <div class="card">
+    <div class="card-head"><h3>{% svg_icon 'building' %} خلاصهٔ انبارها</h3></div>
+    <div class="table-wrap">
+      <table class="pl-table">
+        <thead><tr><th>انبار</th><th class="num">اقلام دارای مانده</th><th class="num">موجودی کل</th><th class="num">ارزش ریالی</th></tr></thead>
+        <tbody>
+        {% for w in rows %}
+          <tr>
+            <td><strong>{{ w.name }}</strong>{% if w.is_main %} <span class="badge blue">اصلی</span>{% endif %}</td>
+            <td class="num">{% fa w.item_count %}</td>
+            <td class="num">{% fa w.total_qty %}</td>
+            <td class="num">{% if can_value %}{% toman w.total_value %}{% else %}<span class="muted">محدود</span>{% endif %}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="4"><div class="empty"><p>انباری در دسترسی شما نیست.</p></div></td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h3>{% svg_icon 'activity' %} گردش به تفکیک نوع تراکنش</h3></div>
+    <div class="table-wrap">
+      <table class="pl-table">
+        <thead><tr><th>نوع تراکنش</th><th class="num">مقدار</th></tr></thead>
+        <tbody>
+        {% for row in movement_types %}
+          <tr><td>{{ row.movement_type }}</td><td class="num">{% fa row.total %}</td></tr>
+        {% empty %}
+          <tr><td colspan="2"><div class="empty"><p>تراکنشی ثبت نشده است.</p></div></td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h3>{% svg_icon 'list' %} موجودی به تفکیک کالا و انبار</h3></div>
+    <div class="table-wrap">
+      <table class="pl-table">
+        <thead><tr><th>کالا</th><th>انبار</th><th class="num">موجودی</th>{% if can_value %}<th class="num">بهای میانگین</th><th class="num">ارزش</th>{% endif %}</tr></thead>
+        <tbody>
+        {% for b in by_product %}
+          <tr>
+            <td><strong>{{ b.product.name }}</strong></td>
+            <td>{{ b.warehouse.name }}</td>
+            <td class="num">{% fa b.qty %}</td>
+            {% if can_value %}<td class="num">{% toman_short b.avg_cost %}</td><td class="num">{% toman b.value %}</td>{% endif %}
+          </tr>
+        {% empty %}
+          <tr><td colspan="5"><div class="empty"><p>موجودی‌ای ثبت نشده است.</p></div></td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% endblock %}

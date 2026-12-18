@@ -1,0 +1,102 @@
+{% extends 'inventory/base.html' %}
+{% load ui_tags %}
+{% block title %}دسترسی انبارداران | {{ page_title }}{% endblock %}
+{% block page_title %}دسترسی انبارداران{% endblock %}
+{% block page_sub %}هر انباردار فقط به انبارهای تعیین‌شده دسترسی دارد{% endblock %}
+{% block content %}
+
+  <div class="card">
+    <div class="card-head">
+      <h2>{% svg_icon 'users' %} انباردارها ({{ rows|length }})</h2>
+      <div class="card-head-actions">
+        {% if can_warehouse %}<a class="btn btn-ghost btn-sm" href="{% url 'inventory:setup-warehouses' %}">{% svg_icon 'building' %} انبارها</a>{% endif %}
+      </div>
+    </div>
+    <div class="card-body">
+    {% if not rows %}
+      <p class="empty">هنوز هیچ انبارداری تعریف نشده است؛ با فرم زیر دسترسی بدهید.</p>
+    {% else %}
+      <div class="table-wrap">
+        <table class="pl-table">
+          <thead>
+            <tr><th>کاربر</th><th>انبارهای مجاز</th><th>مسئول</th><th>وضعیت</th><th></th></tr>
+          </thead>
+          <tbody>
+          {% for row in rows %}
+            <tr>
+              <td><strong>{{ row.user.get_full_name|default:row.user.username }}</strong><div class="muted small">{{ row.user.username }}</div></td>
+              <td>
+                {% for w in row.warehouses.all %}<span class="badge blue">{{ w.name }}</span> {% empty %}<span class="muted">—</span>{% endfor %}
+              </td>
+              <td>{% if row.is_main %}<span class="badge green">بله</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+              <td>{% if row.is_active %}<span class="badge blue">فعال</span>{% else %}<span class="badge red">غیرفعال</span>{% endif %}</td>
+              <td>
+                {% if row.user_id == user.pk %}
+                  <span class="muted small">دسترسی شما — قابل تغییر نیست</span>
+                {% else %}
+                  <details>
+                    <summary class="btn btn-ghost btn-sm">{% svg_icon 'edit' %} ویرایش</summary>
+                    <form method="post" action="{% url 'inventory:staff-edit' row.pk %}">
+                      {% csrf_token %}
+                      <div class="chip-group">
+                        <span class="muted small">انبارهای مجاز:</span>
+                        {% for w in warehouses_all %}
+                          <label class="chip"><input type="checkbox" name="warehouses" value="{{ w.pk }}"{% if w in row.warehouses.all %} checked{% endif %}> {{ w.name }}</label>
+                        {% endfor %}
+                      </div>
+                      <div class="chip-group">
+                        <label class="chip"><input type="checkbox" name="is_main"{% if row.is_main %} checked{% endif %}> مسئول انبار</label>
+                        <label class="chip"><input type="checkbox" name="is_active"{% if row.is_active %} checked{% endif %}> فعال</label>
+                      </div>
+                      <div class="form-actions">
+                        <button class="btn btn-primary btn-sm" type="submit">{% svg_icon 'check-circle' %} ثبت تغییرات</button>
+                      </div>
+                    </form>
+                  </details>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endif %}
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>{% svg_icon 'plus' %} افزودن دسترسی</h2></div>
+    <div class="card-body">
+      {% if not candidates %}
+        <p class="empty">همهٔ اعضای فعال این شرکت دسترسی انبارداری دارند (یا عضوی وجود ندارد).</p>
+      {% else %}
+        <form method="post" action="{% url 'inventory:setup-staff' %}">
+          {% csrf_token %}
+          <label class="field"><span>کاربر (عضو فعال شرکت)</span>
+            <select class="input" name="user" required>
+              {% for m in candidates %}
+                <option value="{{ m.user.pk }}">{{ m.user.get_full_name|default:m.user.username }} ({{ m.user.username }})</option>
+              {% endfor %}
+            </select>
+          </label>
+          <div class="chip-group">
+            <span class="muted small">انبارهای مجاز (الزامی):</span>
+            {% for w in warehouses_all %}
+              <label class="chip"><input type="checkbox" name="warehouses" value="{{ w.pk }}"> {{ w.name }}</label>
+            {% empty %}
+              <span class="muted small">هنوز انباری ساخته نشده؛ ابتدا <a href="{% url 'inventory:setup-warehouses' %}">انبار</a> بسازید.</span>
+            {% endfor %}
+          </div>
+          <div class="chip-group">
+            <label class="chip"><input type="checkbox" name="is_main"> مسئول انبار</label>
+            <label class="chip"><input type="checkbox" name="is_active" checked> فعال</label>
+          </div>
+          <div class="form-actions">
+            <button class="btn btn-primary" type="submit">{% svg_icon 'plus' %} ثبت دسترسی</button>
+          </div>
+        </form>
+      {% endif %}
+    </div>
+  </div>
+
+{% endblock %}

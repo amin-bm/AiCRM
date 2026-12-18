@@ -1,0 +1,49 @@
+{% extends 'base.html' %}
+{% block title %}گزارش‌های مالی — AiCRM{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>گزارش‌های مالی</h1>
+  {% if company %}<p class="muted">شرکت: {{ company.name }} — داده‌ها فقط از اسناد نهایی‌شده ساخته می‌شوند.</p>{% endif %}
+  <div class="report-actions">
+    {% if company %}
+    <a class="btn btn-ghost" href="{% url 'ledger:voucher_list' %}">اسناد حسابداری</a>
+    
+    {% endif %}
+    <a class="btn btn-ghost" href="{% url 'dashboard' %}">داشبورد</a>
+  </div>
+</div>
+{% if no_company %}
+<div class="card empty-note">هنوز عضوی در هیچ شرکتی ندارید. برای دسترسی به گزارش‌ها با مدیر سیستم تماس بگیرید.</div>
+{% else %}
+{% include 'finreports/_fy_bar.html' %}
+<div class="report-grid">
+  {% if company %}
+  <a class="card report-card" href="{% url 'finreports:trial_balance' %}{% if fiscal_year %}?fy={{ fiscal_year.pk }}{% endif %}">
+    <h2>تراز آزمایشی</h2>
+    <p class="muted">ماندهٔ همهٔ حساب‌ها در سال مالی انتخابی + کنترل توازن بدهکار/بستانکار.</p>
+  </a>
+  {% if can_financial %}
+  <a class="card report-card" href="{% url 'finreports:pnl' %}{% if fiscal_year %}?fy={{ fiscal_year.pk }}{% endif %}">
+    <h2>صورت سود و زیان</h2>
+    <p class="muted">درآمد، هزینه و نتیجهٔ دوره (سود/زیان) تا پایان سال مالی انتخابی.</p>
+  </a>
+  <a class="card report-card" href="{% url 'finreports:balance_sheet' %}{% if fiscal_year %}?fy={{ fiscal_year.pk }}{% endif %}">
+    <h2>ترازنامه</h2>
+    <p class="muted">دارایی، بدهی و سرمایه + نتیجهٔ دورهٔ جاری و کنترل معادلهٔ حسابداری.</p>
+  </a>
+  {% else %}
+  <div class="card report-card locked">
+    <h2>صورت‌های مالی</h2>
+    <p class="muted">سود و زیان و ترازنامه نیازمند مجوز «مشاهدهٔ صورت‌های مالی» است. با مدیر شرکت تماس بگیرید.</p>
+  </div>
+  {% endif %}
+  <a class="card report-card" href="{% url 'finreports:stock_value' %}">
+    <h2>ارزش ریالی موجودی</h2>
+    <p class="muted">ارزش ریالی ماندهٔ انبارها به تفکیک کالا و انبار — تصویر لحظه‌ای.</p>
+  </a>
+  {% else %}
+  <div class="card empty-note">شرکتی برای نمایش وجود ندارد.</div>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

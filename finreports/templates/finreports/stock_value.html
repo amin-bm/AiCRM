@@ -1,0 +1,109 @@
+{% extends 'base.html' %}
+{% block title %}ارزش ریالی موجودی{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1 class="page-title">ارزش ریالی موجودی</h1>
+  <div class="report-actions">
+    <form method="get" class="filter-form">
+      {% if request.GET.company %}<input type="hidden" name="company" value="{{ request.GET.company }}">{% endif %}
+      <label class="muted">انبار:</label>
+      <select name="warehouse" onchange="this.form.submit()">
+        <option value="">همهٔ انبارها</option>
+        {% for w in warehouses %}
+          <option value="{{ w.pk }}" {% if warehouse.pk == w.pk %}selected{% endif %}>{{ w.name }}</option>
+        {% endfor %}
+      </select>
+      <noscript><button type="submit" class="btn btn-ghost">اعمال</button></noscript>
+    </form>
+    {% if can_movements %}<a class="btn btn-ghost" href="{% url 'inventory:movements' %}">گردش کالا</a>{% endif %}
+    <a class="btn btn-ghost" href="{% url 'finreports:hub' %}">همهٔ گزارش‌ها</a>
+  </div>
+</div>
+
+<p class="muted page-sub">
+  تصویر لحظه‌ای ماندهٔ انبارها از روی دفتر موجودی؛ به سال مالی ربطی ندارد.
+  {% if not show_value %}
+  <span class="badge badge-warn">ستون‌های ریالی پنهان است — نیازمند مجوز «دیدن ارزش ریالی موجودی»</span>
+  {% endif %}
+</p>
+
+{% if warehouse_error %}
+<div class="card empty-note">انبار انتخاب‌شده برای این شرکت وجود ندارد؛ فیلتر نادیده گرفته نشد.</div>
+{% elif sv.empty %}
+<div class="card empty-note">موجودی برای نمایش وجود ندارد.</div>
+{% else %}
+
+<div class="report-grid">
+  <div class="card report-card">
+    <h2>جمع کل</h2>
+    <p class="muted">{{ sv.item_count }} قلم موجودی در {{ sv.warehouse_count }} انبار</p>
+    <p class="kpi-value">{% if sv.show_value %}{{ sv.total_value }} {% if sv.rows.0.product.unit %}ریال{% endif %}{% else %}—{% endif %}</p>
+    <p class="muted">مجموع مقدار: {{ sv.total_qty }}</p>
+  </div>
+  <div class="card report-card">
+    <h2>به تفکیک انبار</h2>
+    <table class="tbl">
+      <thead><tr><th>انبار</th><th>اقلام</th><th>مقدار</th>{% if sv.show_value %}<th class="num">ارزش (ریال)</th>{% endif %}</tr></thead>
+      <tbody>
+        {% for w in sv.by_warehouse %}
+        <tr>
+          <td>{{ w.warehouse.name }}</td>
+          <td class="num">{{ w.items }}</td>
+          <td class="num">{{ w.qty }}</td>
+          {% if sv.show_value %}<td class="num">{{ w.value }}</td>{% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <h2>ریز مانده به تفکیک کالا</h2>
+  <table class="tbl">
+    <thead>
+      <tr>
+        <th>کالا</th><th>واحد</th><th>انبارها</th><th class="num">مقدار</th>
+        {% if sv.show_value %}<th class="num">ارزش (ریال)</th>{% endif %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for p in sv.by_product %}
+      <tr>
+        <td>{{ p.product.name }}{% if p.product.sku %} <span class="muted">({{ p.product.sku }})</span>{% endif %}</td>
+        <td>{{ p.unit|default:'—' }}</td>
+        <td class="num">{{ p.warehouses }}</td>
+        <td class="num">{{ p.qty }}</td>
+        {% if sv.show_value %}<td class="num">{{ p.value }}</td>{% endif %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h2>مانده در هر انبار</h2>
+  <table class="tbl">
+    <thead>
+      <tr>
+        <th>انبار</th><th>کالا</th><th class="num">مقدار</th>
+        {% if sv.show_value %}<th class="num">میانگین</th><th class="num">ارزش (ریال)</th>{% endif %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for b in sv.rows %}
+      <tr>
+        <td>{{ b.warehouse.name }}</td>
+        <td>{{ b.product.name }}</td>
+        <td class="num">{{ b.qty }}</td>
+        {% if sv.show_value %}
+        <td class="num">{{ b.avg_cost }}</td>
+        <td class="num">{{ b.value }}</td>
+        {% endif %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}

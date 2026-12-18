@@ -1,0 +1,56 @@
+{% extends 'inventory/base.html' %}
+{% load ui_tags %}
+
+{% block title %}انتقال کالا بین انبارها{% endblock %}
+{% block page_title %}انتقال کالا بین انبارها{% endblock %}
+{% block page_sub %}یک جفت حواله (خروج از انبار مبدأ و ورود به انبار مقصد) با بهای میانگین ثبت می‌شود.{% endblock %}
+
+{% block content %}
+  <form method="post" novalidate>
+    {% csrf_token %}
+    <div class="card">
+      <div class="card-head"><h2>{% svg_icon 'repeat' %} مشخصات انتقال</h2></div>
+      <div class="card-body">
+        <div class="form-grid">
+          <label class="field"><span>انبار مبدأ</span>
+            <select class="input" name="from_warehouse" required>
+              <option value="">— انتخاب کنید —</option>
+              {% for w in warehouses %}
+                <option value="{{ w.pk }}">{{ w.name }}{% if w.is_main %} (اصلی){% endif %}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label class="field"><span>انبار مقصد</span>
+            <select class="input" name="to_warehouse" required>
+              <option value="">— انتخاب کنید —</option>
+              {% for w in warehouses %}
+                <option value="{{ w.pk }}">{{ w.name }}{% if w.is_main %} (اصلی){% endif %}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label class="field"><span>کالا</span>
+            <select class="input" name="product" required>
+              <option value="">— انتخاب کالا —</option>
+              {% for p in products %}
+                <option value="{{ p.pk }}">{{ p.name }} ({{ p.sku|default:'بدون کد' }})</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label class="field"><span>مقدار</span>
+            <input class="input" type="text" inputmode="decimal" name="qty" required placeholder="مثلاً ۱۰">
+          </label>
+          <label class="field"><span>تاریخ انتقال</span>
+            <input class="input" type="date" name="date" value="{{ today|date:'Y-m-d' }}" required>
+          </label>
+        </div>
+        <label class="field"><span>توضیحات</span>
+          <textarea class="input" name="note" rows="2" placeholder="دلیل انتقال (اختیاری)"></textarea>
+        </label>
+        <div class="form-actions">
+          <button class="btn btn-primary" type="submit">{% svg_icon 'check-circle' %} ثبت انتقال</button>
+          <a class="btn btn-ghost" href="{% url 'inventory:stock' %}">مشاهدهٔ موجودی</a>
+        </div>
+      </div>
+    </div>
+  </form>
+{% endblock %}

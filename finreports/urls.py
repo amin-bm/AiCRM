@@ -1,0 +1,14 @@
+# -*- coding: utf-8 -*-
+from django.urls import path
+
+from . import views
+
+app_name = 'finreports'
+
+urlpatterns = [
+    path('', views.hub, name='hub'),
+    path('trial-balance/', views.trial_balance, name='trial_balance'),
+    path('pnl/', views.pnl, name='pnl'),
+    path('balance-sheet/', views.balance_sheet, name='balance_sheet'),
+    path('stock-value/', views.stock_value, name='stock_value'),
+]

@@ -1,0 +1,50 @@
+{% extends 'base.html' %}
+{% block title %}صورت سود و زیان — AiCRM{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>صورت سود و زیان</h1>
+  {% if pnl.fiscal_year %}<p class="muted">شرکت: {{ company.name }} — سال مالی {{ pnl.fiscal_year.name }}</p>{% endif %}
+  <div class="report-actions">
+    <button class="btn btn-ghost" onclick="window.print()">چاپ</button>
+    <a class="btn btn-ghost" href="{% url 'finreports:hub' %}">گزارش‌ها</a>
+  </div>
+</div>
+{% include 'finreports/_fy_bar.html' %}
+{% if pnl.empty %}
+<div class="card empty-note">داده‌ای برای نمایش نیست (سال مالی انتخاب نشده).</div>
+{% else %}
+<div class="card">
+  <h2>درآمد</h2>
+  {% if pnl.income_rows %}
+  <table class="table report-table">
+    <tbody>
+      {% for r in pnl.income_rows %}
+      <tr><td>{{ r.account.code }} — {{ r.account.name }}</td><td class="num">{{ r.amount }}</td></tr>
+      {% endfor %}
+      <tr class="total-row"><td><strong>جمع درآمد</strong></td><td class="num"><strong>{{ pnl.income_total }}</strong></td></tr>
+    </tbody>
+  </table>
+  {% else %}<p class="muted">درآمدی در این دوره ثبت نشده است.</p>{% endif %}
+</div>
+<div class="card">
+  <h2>هزینه</h2>
+  {% if pnl.expense_rows %}
+  <table class="table report-table">
+    <tbody>
+      {% for r in pnl.expense_rows %}
+      <tr><td>{{ r.account.code }} — {{ r.account.name }}</td><td class="num">{{ r.amount }}</td></tr>
+      {% endfor %}
+      <tr class="total-row"><td><strong>جمع هزینه</strong></td><td class="num"><strong>{{ pnl.expense_total }}</strong></td></tr>
+    </tbody>
+  </table>
+  {% else %}<p class="muted">هزینه‌ای در این دوره ثبت نشده است.</p>{% endif %}
+</div>
+<div class="card result-card {% if pnl.net_profit %}ok{% else %}warn{% endif %}">
+  {% if pnl.net_loss %}
+  <h2>زیان دوره: {{ pnl.net_loss }}</h2>
+  {% else %}
+  <h2>سود دوره: {{ pnl.net_profit }}</h2>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

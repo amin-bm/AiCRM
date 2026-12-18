@@ -1,0 +1,62 @@
+{% extends 'base.html' %}
+{% block title %}اسناد حسابداری — AiCRM{% endblock %}
+{% block content %}
+<style>
+  .led-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+  .led-toolbar select,.led-toolbar input{padding:6px 8px;border:1px solid #d8dce3;border-radius:8px;font:inherit}
+  .led-table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e6e8ee;border-radius:10px;overflow:hidden}
+  .led-table th,.led-table td{padding:8px 10px;border-bottom:1px solid #eef0f4;text-align:right;font-size:14px}
+  .led-table th{background:#f6f7fa;color:#5b6472;font-weight:600}
+  .led-table tr:last-child td{border-bottom:none}
+  .badge{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px}
+  .badge-draft{background:#fff3d6;color:#8a6d1a}
+  .badge-final{background:#dff5e3;color:#1d7a35}
+  .num{text-align:left;direction:ltr;font-variant-numeric:tabular-nums}
+</style>
+<div class="page-head">
+  <h1>اسناد حسابداری</h1>
+  <p class="muted">شرکت: {{ company.name }} — {{ total }} سند</p>
+  {% if can_create %}<a class="btn" href="{% url 'ledger:voucher_create' %}">＋ سند جدید</a>{% endif %}
+</div>
+<form method="get" class="led-toolbar">
+  <select name="fy">
+    <option value="">همهٔ سال‌های مالی</option>
+    {% for y in fiscal_years %}<option value="{{ y.pk }}" {% if fy and fy.pk == y.pk %}selected{% endif %}>{{ y.name }}</option>{% endfor %}
+  </select>
+  <select name="status">
+    <option value="">همهٔ وضعیت‌ها</option>
+    {% for v,l in status_choices %}<option value="{{ v }}" {% if status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+  </select>
+  <input type="text" name="q" value="{{ q }}" placeholder="جستجو در شرح…">
+  <button class="btn btn-ghost" type="submit">فیلتر</button>
+</form>
+<table class="led-table">
+  <thead><tr>
+    <th>شماره</th><th>تاریخ</th><th>نوع</th><th>سال مالی</th>
+    <th>بدهکار</th><th>بستانکار</th><th>وضعیت</th><th>عملیات</th>
+  </tr></thead>
+  <tbody>
+  {% for v in vouchers %}
+    <tr>
+      <td class="num">{{ v.number|default:"پیش‌نویس" }}</td>
+      <td class="num">{{ v.date|date:"Y/m/d" }}</td>
+      <td>{{ v.get_voucher_type_display }}</td>
+      <td>{{ v.fiscal_year.name }}</td>
+      <td class="num">{{ v.total_debit }}</td>
+      <td class="num">{{ v.total_credit }}</td>
+      <td><span class="badge badge-{{ v.status }}">{{ v.get_status_display }}</span></td>
+      <td><a href="{% url 'ledger:voucher_detail' v.pk %}">مشاهده</a></td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="8">هنوز سندی ثبت نشده است.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% if last_page > 1 %}
+<div class="led-toolbar" style="margin-top:10px">
+  {% if page > 1 %}<a class="btn btn-ghost" href="?page={{ page|add:"-1" }}">قبلی</a>{% endif %}
+  <span>صفحهٔ {{ page }} از {{ last_page }}</span>
+  {% if page < last_page %}<a class="btn btn-ghost" href="?page={{ page|add:"1" }}">بعدی</a>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

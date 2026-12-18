@@ -1,0 +1,101 @@
+{% extends 'inventory/base.html' %}
+{% load ui_tags %}
+
+{% block title %}{% if kind == 'receipt' %}رسید انبار جدید{% else %}حواله انبار جدید{% endif %}{% endblock %}
+{% block page_title %}{% if kind == 'receipt' %}ایجاد رسید انبار{% else %}ایجاد حوالهٔ انبار{% endif %}{% endblock %}
+{% block page_sub %}سند به‌صورت پیش‌نویس ثبت می‌شود؛ برای اثرگذاری روی موجودی آن را تأیید کنید.{% endblock %}
+
+{% block content %}
+  <form method="post" novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="kind" value="{{ kind }}">
+    <div class="card">
+      <div class="card-head"><h2>{% svg_icon 'briefcase' %} اطلاعات سند</h2></div>
+      <div class="card-body">
+        {% if errors %}
+          <div class="errors"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>
+        {% endif %}
+        <div class="form-grid">
+          <label class="field"><span>انبار</span>
+            <select class="input" name="warehouse" required>
+              {% for w in warehouses %}
+                <option value="{{ w.pk }}" {% if not w.is_active %}disabled{% endif %}>{{ w.name }}{% if w.is_main %} (اصلی){% endif %}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label class="field"><span>تاریخ سند</span>
+            <input class="input" type="date" name="date" value="{{ today|date:'Y-m-d' }}" required>
+          </label>
+          <label class="field"><span>مرجع (فاکتور/قرارداد)</span>
+            <input class="input" type="text" name="ref" maxlength="60" placeholder="مثلاً فاکتور ۱۲۳">
+          </label>
+        </div>
+        <label class="field"><span>توضیحات</span>
+          <textarea class="input" name="note" rows="2" placeholder="اختیاری"></textarea>
+        </label>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>{% svg_icon 'building' %} اقلام سند</h2>
+        <div class="card-head-actions">
+          <button class="btn btn-ghost btn-sm" type="button" id="add-line">{% svg_icon 'plus' %} افزودن ردیف</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="pl-table" id="lines">
+          <thead>
+            <tr><th style="width:40%">کالا</th><th class="num">مقدار</th><th class="num">بهای واحد</th><th>شرح</th></tr>
+          </thead>
+          <tbody>
+            <tr class="line">
+              <td>
+                <select class="input" name="product">
+                  <option value="">— انتخاب کالا —</option>
+                  {% for p in products %}
+                    <option value="{{ p.pk }}" data-price="{{ p.purchase_price }}" data-sale="{{ p.sale_price }}">{{ p.name }} ({{ p.sku }})</option>
+                  {% endfor %}
+                </select>
+              </td>
+              <td><input class="input" type="text" inputmode="decimal" name="qty" value="" required></td>
+              <td><input class="input" type="text" inputmode="decimal" name="unit_cost" value="0"></td>
+              <td><input class="input" type="text" name="description" maxlength="200"></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="card-body">
+        <div class="form-actions">
+          <button class="btn btn-primary" type="submit">{% svg_icon 'check-circle' %} ثبت سند (پیش‌نویس)</button>
+          <a class="btn btn-ghost" href="{% url 'inventory:doc-list' %}{% if kind %}?kind={{ kind }}{% endif %}">انصراف</a>
+        </div>
+      </div>
+    </div>
+  </form>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  (function () {
+    var body = document.querySelector('#lines tbody');
+    var btn = document.getElementById('add-line');
+    if (!body || !btn) return;
+    btn.addEventListener('click', function () {
+      var row = body.rows[0].cloneNode(true);
+      Array.prototype.forEach.call(row.querySelectorAll('input'), function (i) { i.value = i.name === 'unit_cost' ? '0' : ''; });
+      body.appendChild(row);
+      row.querySelector('select').focus();
+    });
+    body.addEventListener('change', function (e) {
+      var sel = e.target;
+      if (!sel.matches('select[name="product"]')) return;
+      var opt = sel.options[sel.selectedIndex];
+      var tr = sel.closest('tr');
+      var cost = tr.querySelector('input[name="unit_cost"]');
+      if (!cost || !opt) return;
+      cost.value = (opt.getAttribute('data-' + (('{{ kind }}' === 'receipt') ? 'purchase' : 'sale')) || '0').toString();
+    });
+  })();
+</script>
+{% endblock %}

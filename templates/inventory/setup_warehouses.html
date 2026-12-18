@@ -1,0 +1,116 @@
+{% extends 'inventory/base.html' %}
+{% load ui_tags %}
+{% block title %}انبارها | {{ page_title }}{% endblock %}
+{% block page_title %}تنظیمات انبارها{% endblock %}
+{% block page_sub %}انبارهای شرکت، حساب موجودی و وضعیت هر انبار{% endblock %}
+{% block content %}
+
+  <div class="card">
+    <div class="card-head">
+      <h2>{% svg_icon 'building' %} انبارها ({{ rows|length }})</h2>
+      <div class="card-head-actions">
+        {% if can_staff %}<a class="btn btn-ghost btn-sm" href="{% url 'inventory:setup-staff' %}">{% svg_icon 'users' %} دسترسی انبارداران</a>{% endif %}
+      </div>
+    </div>
+    <div class="card-body">
+    {% if not rows %}
+      <p class="empty">هنوز انباری ثبت نشده است. اولین انبار که بسازید به‌طور خودکار «انبار اصلی» می‌شود.</p>
+    {% else %}
+      <div class="table-wrap">
+        <table class="pl-table">
+          <thead>
+            <tr>
+              <th>انبار</th>
+              <th>نشانی</th>
+              <th>حساب موجودی</th>
+              <th>اقلام / مقدار</th>
+              {% if can_value %}<th>ارزش ریالی</th>{% endif %}
+              <th>انباردار</th>
+              <th>اسناد</th>
+              <th>وضعیت</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+          {% for row in rows %}
+            <tr>
+              <td><strong>{{ row.obj.name }}</strong> {% if row.obj.is_main %}<span class="badge green">اصلی</span>{% endif %}</td>
+              <td>{{ row.obj.address|default:"—" }}</td>
+              <td>{% if row.obj.account %}{{ row.obj.account.code }} — {{ row.obj.account.name }}{% else %}<span class="muted">تنظیم نشده</span>{% endif %}</td>
+              <td class="nowrap">{% fa row.items %} قلم · {% fa row.qty %}</td>
+              {% if can_value %}<td class="nowrap">{% toman row.value %}</td>{% endif %}
+              <td class="nowrap">{% fa row.staff_count %} نفر</td>
+              <td class="nowrap">{% fa row.doc_count %} قطعی{% if row.draft_count %} · {% fa row.draft_count %} پیش‌نویس{% endif %}</td>
+              <td>{% if row.obj.is_active %}<span class="badge blue">فعال</span>{% else %}<span class="badge red">غیرفعال</span>{% endif %}</td>
+              <td>
+                <details>
+                  <summary class="btn btn-ghost btn-sm">{% svg_icon 'edit' %} ویرایش</summary>
+                  <form method="post" action="{% url 'inventory:warehouse-edit' row.obj.pk %}">
+                    {% csrf_token %}
+                    <div class="form-grid">
+                      <label class="field"><span>نام انبار</span>
+                        <input class="input" type="text" name="name" value="{{ row.obj.name }}" required>
+                      </label>
+                      <label class="field"><span>نشانی</span>
+                        <input class="input" type="text" name="address" value="{{ row.obj.address }}">
+                      </label>
+                      <label class="field"><span>حساب موجودی</span>
+                        <select class="input" name="account">
+                          <option value="">— بدون حساب —</option>
+                          {% for a in accounts %}
+                            <option value="{{ a.pk }}"{% if row.obj.account_id == a.pk %} selected{% endif %}>{{ a.code }} — {{ a.name }}</option>
+                          {% endfor %}
+                        </select>
+                      </label>
+                    </div>
+                    <div class="chip-group">
+                      <label class="chip"><input type="checkbox" name="is_main"{% if row.obj.is_main %} checked{% endif %}> انبار اصلی</label>
+                      <label class="chip"><input type="checkbox" name="is_active"{% if row.obj.is_active %} checked{% endif %}> فعال</label>
+                    </div>
+                    <div class="form-actions">
+                      <button class="btn btn-primary btn-sm" type="submit">{% svg_icon 'check-circle' %} ثبت تغییرات</button>
+                    </div>
+                  </form>
+                </details>
+              </td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endif %}
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>{% svg_icon 'plus' %} انبار جدید</h2></div>
+    <div class="card-body">
+      <form method="post" action="{% url 'inventory:setup-warehouses' %}">
+        {% csrf_token %}
+        <div class="form-grid">
+          <label class="field"><span>نام انبار (الزامی)</span>
+            <input class="input" type="text" name="name" placeholder="مثلاً انبار مرکزی" required>
+          </label>
+          <label class="field"><span>نشانی</span>
+            <input class="input" type="text" name="address" placeholder="اختیاری">
+          </label>
+          <label class="field"><span>حساب موجودی (انبار)</span>
+            <select class="input" name="account">
+              <option value="">— بعداً تعیین می‌شود —</option>
+              {% for a in accounts %}<option value="{{ a.pk }}">{{ a.code }} — {{ a.name }}</option>{% endfor %}
+            </select>
+          </label>
+        </div>
+        <div class="chip-group">
+          <label class="chip"><input type="checkbox" name="is_main"> انبار اصلی باشد</label>
+          <label class="chip"><input type="checkbox" name="is_active" checked> فعال باشد</label>
+        </div>
+        <div class="form-actions">
+          <button class="btn btn-primary" type="submit">{% svg_icon 'plus' %} ساخت انبار</button>
+        </div>
+      </form>
+      <p class="muted small">فقط یک انبار می‌تواند «اصلی» باشد؛ انبار اصلیِ دارای تراکنش و هر انبار دارای مانده، قابل غیرفعال‌سازی نیست.</p>
+    </div>
+  </div>
+
+{% endblock %}

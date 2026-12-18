@@ -1,0 +1,15 @@
+{% if fiscal_years %}
+<form method="get" action="" class="fy-bar card">
+  {% if request.GET.company %}<input type="hidden" name="company" value="{{ request.GET.company }}">{% endif %}
+  <label for="fy-select"><strong>سال مالی:</strong></label>
+  <select id="fy-select" name="fy" onchange="this.form.submit()">
+    {% for f in fiscal_years %}
+    <option value="{{ f.pk }}" {% if fiscal_year and f.pk == fiscal_year.pk %}selected{% endif %}>{{ f.name }}</option>
+    {% endfor %}
+  </select>
+  {% if fiscal_year %}<span class="muted">{{ fiscal_year.start_date }} تا {{ fiscal_year.end_date }}</span>{% endif %}
+  <noscript><button type="submit">بازخوانی</button></noscript>
+</form>
+{% else %}
+<div class="card muted empty-note">برای این شرکت هنوز سال مالی‌ای ساخته نشده است؛ ابتدا در حسابداری یک سال مالی ایجاد کنید.</div>
+{% endif %}

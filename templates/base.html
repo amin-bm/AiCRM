@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
   <link rel="stylesheet" href="{% static 'css/company-switcher.css' %}">
   <link rel="stylesheet" href="{% static 'css/jalali.css' %}">
+  <link rel="stylesheet" href="{% static 'css/reports.css' %}">
 </head>
 <body>
   <div class="bg-blob blob-1" aria-hidden="true"></div>
@@ -31,7 +32,27 @@
         <a class="nav-pill {% if request.path|slice:':10' == '/companies' %}active{% endif %}" href="{% url 'companies:list' %}">{% svg_icon "building" %}<span>شرکت‌ها</span></a>
         <a class="nav-pill {% if request.path|slice:':6' == '/deals' %}active{% endif %}" href="{% url 'deals:board' %}">{% svg_icon "target" %}<span>معاملات</span></a>
         <a class="nav-pill {% if request.path|slice:':6' == '/tasks' %}active{% endif %}" href="{% url 'tasks:list' %}">{% svg_icon "check-square" %}<span>وظایف</span></a>
+{% can_do 'report.view' as can_reports %}
+{% if can_reports %}
+<a class="nav-pill" href="{% url 'finreports:hub' %}"><span>گزارش‌های مالی</span></a>
+{% endif %}
+{% can_do 'voucher.view' as can_ledger %}
+{% if can_ledger %}
+<a class="nav-pill {% if request.path|slice:':7' == '/ledger' %}active{% endif %}" href="{% url 'ledger:voucher_list' %}"><span>اسناد حسابداری</span></a>
+{% endif %}
 
+      {% can_do 'purchase.view' as can_purchase %}
+      {% if can_purchase %}
+      <a class="nav-pill {% if request.path|slice:':8' == '/trading' %}active{% endif %}" href="{% url 'trading:purchase_list' %}"><span>خرید</span></a>
+      {% endif %}
+      {% can_do 'sales.view' as can_sell %}
+      {% if can_sell %}
+      <a class="nav-pill {% if request.path|slice:':8' == '/trading' %}active{% endif %}" href="{% url 'trading:sales_list' %}"><span>فروش</span></a>
+      {% endif %}
+      {% can_warehouse as can_wh %}
+      {% if can_wh %}
+      <a class="nav-pill nav-pill-warehouse {% if request.path|slice:':11' == '/inventory/' %}active{% endif %}" href="{% url 'inventory:dashboard' %}">{% svg_icon "box" %}<span>پنل انبارداری</span></a>
+      {% endif %}
       {% if user.is_superuser or can_manage %}
       <a class="nav-pill nav-pill-manager {% if request.path|slice:':7' == '/panel/' %}active{% endif %}" href="{% url 'panel:dashboard' %}">{% svg_icon "briefcase" %}<span>پنل مدیریت</span></a>
       {% endif %}

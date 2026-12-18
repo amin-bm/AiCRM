@@ -1,0 +1,30 @@
+{% extends 'inventory/base.html' %}
+{% load ui_tags %}
+{% block title %}شمارش جدید | {{ page_title }}{% endblock %}
+{% block content %}
+  <div class="card">
+    <div class="card-head"><h3>{% svg_icon 'check-square' %} شروع شمارش موجودی</h3></div>
+    <div class="card-body">
+      <form method="post" novalidate>
+        {% csrf_token %}
+        <div class="form-grid">
+          <label class="field"><span>انبار</span>
+            <select class="input" name="warehouse" required>
+              {% for w in warehouses %}<option value="{{ w.pk }}">{{ w.name }}</option>{% endfor %}
+            </select>
+          </label>
+          <label class="field"><span>تاریخ شمارش</span>
+            <input class="input" type="date" name="date" value="{{ today|date:'Y-m-d' }}">
+          </label>
+          <label class="field"><span>توضیح</span>
+            <input class="input" type="text" name="note" maxlength="200" placeholder="مثلاً: شمارش پایان سال">
+          </label>
+        </div>
+        <div class="form-actions">
+          <button class="btn btn-primary" type="submit">{% svg_icon 'plus' %} ایجاد شمارش</button>
+          <a class="btn btn-ghost" href="{% url 'inventory:count-list' %}">انصراف</a>
+        </div>
+      </form>
+    </div>
+  </div>
+{% endblock %}

@@ -1,0 +1,161 @@
+{% extends 'inventory/base.html' %}
+{% load ui_tags %}
+
+{% block title %}سند {{ doc.number|default:'پیش‌نویس' }}{% endblock %}
+{% block page_title %}{{ doc }}{% endblock %}
+{% block page_sub %}
+  {% if doc.kind == 'receipt' %}رسید انبار{% else %}حوالهٔ انبار{% endif %} ·
+  {{ doc.warehouse.name }} · {% jalali_full doc.date %}
+{% endblock %}
+{% block page_actions %}
+  <a class="btn btn-ghost btn-sm" href="{% url 'inventory:doc-list' %}">بازگشت به فهرست</a>
+  {% if can_approve %}
+    <form method="post" action="{% url 'inventory:doc-approve' doc.pk %}" style="display:inline">
+      {% csrf_token %}
+      <button class="btn btn-primary btn-sm" type="submit"
+              onclick="return confirm('با تأیید سند، موجودی انبار به‌روزرسانی می‌شود. ادامه می‌دهید؟');">
+        {% svg_icon 'check-circle' %} تأیید و اثرگذاری روی موجودی
+      </button>
+    </form>
+  {% endif %}
+  {% if can_cancel %}
+    <form method="post" action="{% url 'inventory:doc-cancel' doc.pk %}" style="display:inline">
+      {% csrf_token %}
+      <input type="hidden" name="note" value="لغو سند از پنل">
+      <button class="btn btn-danger btn-sm" type="submit"
+              onclick="return confirm('سند لغو شود؟ این کار قابل بازگشت نیست.');">{% svg_icon 'x' %} لغو سند</button>
+    </form>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+  <div class="kpi-grid">
+    <div class="kpi {% if doc.kind == 'receipt' %}green{% else %}amber{% endif %}">
+      <div class="kpi-top"><span class="kpi-label">نوع سند</span><span class="kpi-ic">{% svg_icon 'briefcase' %}</span></div>
+      <div class="kpi-value">{% if doc.kind == 'receipt' %}رسید{% else %}حواله{% endif %}</div>
+      <div class="kpi-meta">{{ doc.lines.count }} قلم کالا</div>
+    </div>
+    <div class="kpi blue">
+      <div class="kpi-top"><span class="kpi-label">انبار</span><span class="kpi-ic">{% svg_icon 'building' %}</span></div>
+      <div class="kpi-value" style="font-size:17px">{{ doc.warehouse.name }}</div>
+      <div class="kpi-meta">تاریخ: {% jalali_full doc.date %}</div>
+    </div>
+    <div class="kpi {% if doc.status == 'approved' %}green{% elif doc.status == 'cancelled' %}red{% else %}blue{% endif %}">
+      <div class="kpi-top"><span class="kpi-label">وضعیت</span><span class="kpi-ic">{% svg_icon 'check-circle' %}</span></div>
+      <div class="kpi-value" style="font-size:17px">
+        {% if doc.status == 'approved' %}تأییدشده{% elif doc.status == 'cancelled' %}لغوشده{% else %}پیش‌نویس{% endif %}
+      </div>
+      <div class="kpi-meta">ثبت‌کننده: {{ doc.created_by.get_full_name|default:doc.created_by.username|default:'—' }}</div>
+    </div>
+    {% if can_value %}
+      <div class="kpi purple">
+        <div class="kpi-top"><span class="kpi-label">ارزش ریالی سند</span><span class="kpi-ic">{% svg_icon 'credit-card' %}</span></div>
+        <div class="kpi-value" style="font-size:17px">{% fa doc.total_value %} <small>ریال</small></div>
+        <div class="kpi-meta">{% toman_short doc.total_value %} تومان</div>
+      </div>
+    {% endif %}
+  </div>
+
+  {# لینک فقط وقتی ساخته می‌شود که مجوز آن ماژول تجاری هم باشد (views._source_link) #}
+  {% if source_link %}
+  <div class="tr-card"><span>فاکتور مرجع</span>
+    {% if source_link.kind == 'purchase' %}
+      <a href="{{ source_link.url }}">خرید#{% fa source_link.number %}</a>
+    {% else %}
+      <a href="{{ source_link.url }}">فاروش#{% fa source_link.number %}</a>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% if doc.voucher %}
+    <div class="card">
+      <div class="card-head">
+        <h2>{% svg_icon 'briefcase' %} سند حسابداری متصل</h2>
+        {% if can_view_voucher %}
+          <a class="btn sm" href="{% url 'ledger:voucher_detail' doc.voucher.pk %}">
+            {% svg_icon 'file-text' %} مشاهدهٔ سند حسابداری
+          </a>
+        {% endif %}
+      </div>
+      <div class="table-wrap">
+        <table class="pl-table">
+          <tbody>
+            <tr>
+              <th style="width:180px">شمارهٔ سند</th>
+              <td>{% if can_view_voucher %}<a href="{% url 'ledger:voucher_detail' doc.voucher.pk %}">{% fa doc.voucher.number %}</a>{% else %}{% fa doc.voucher.number %}{% endif %}</td>
+            </tr>
+            <tr>
+              <th>تاریخ سند</th>
+              <td>{% jalali_full doc.voucher.date %}</td>
+            </tr>
+            <tr>
+              <th>وضعیت</th>
+              <td>
+                {% if doc.voucher.status == 'posted' %}<span class="badge green">قطعی‌شده</span>
+                {% elif doc.voucher.status == 'draft' %}<span class="badge gray">پیش‌نویس</span>
+                {% else %}<span class="badge red">{{ doc.voucher.get_status_display }}</span>{% endif %}
+              </td>
+            </tr>
+            <tr>
+              <th>جمع بدهکار / بستانکار</th>
+              <td class="num" dir="ltr">{% fa doc.voucher.total_debit %} / {% fa doc.voucher.total_credit %} ریال</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% endif %}
+
+  <div class="card">
+    <div class="card-head"><h2>{% svg_icon 'list' %} اقلام سند</h2></div>
+    <div class="table-wrap">
+      <table class="pl-table">
+        <thead>
+          <tr><th>#</th><th>کالا</th><th>واحد</th><th class="num">مقدار</th>
+              <th class="num">بهای واحد</th><th>شرح</th></tr>
+        </thead>
+        <tbody>
+          {% for line in doc.lines.all %}
+            <tr>
+              <td>{% fa forloop.counter %}</td>
+              <td><strong>{{ line.product.name }}</strong> <span class="muted small">{% if line.product.sku %}{{ line.product.sku }}{% endif %}</span></td>
+              <td>{{ line.product.unit.name|default:'—' }}</td>
+              <td class="num">{% fa line.qty %}</td>
+              <td class="num">{% if can_value %}{% fa line.unit_cost %}{% else %}<span class="muted">—</span>{% endif %}</td>
+              <td>{{ line.description|default:'—' }}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="6" class="center muted">قلبی برای این سند ثبت نشده است.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if doc.note %}
+      <div class="card-body"><div class="note-box">{{ doc.note }}</div></div>
+    {% endif %}
+  </div>
+
+  {% if movements %}
+    <div class="card">
+      <div class="card-head"><h2>{% svg_icon 'activity' %} تراکنش‌های ایجادشده</h2>
+        <span class="muted">خروجی این سند از دفتر گردش کالا</span></div>
+      <div class="table-wrap">
+        <table class="pl-table">
+          <thead><tr><th>تاریخ</th><th>کالا</th><th>نوع تراکنش</th>
+            <th class="num">مقدار</th><th class="num">مانده قبل</th><th class="num">مانده بعد</th></tr></thead>
+          <tbody>
+            {% for m in movements %}
+              <tr>
+                <td class="nowrap">{% jalali_short m.date %}</td>
+                <td>{{ m.product.name }}</td>
+                <td>{{ m.get_movement_type_display }}</td>
+                <td class="num {% if m.is_inbound %}{% else %}{% endif %}">{{ m.qty }}</td>
+                <td class="num">{% fa m.qty_before %}</td>
+                <td class="num"><strong>{% fa m.qty_after %}</strong></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% endif %}
+{% endblock %}

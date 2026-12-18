@@ -118,6 +118,7 @@ ICONS = {
     'flag': '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/>',
     'briefcase': '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
     'menu': '<path d="M3 6h18M3 12h18M3 18h18"/>',
+    'box': '<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/>',
 }
 
 
@@ -131,3 +132,45 @@ def svg_icon(name, cls=''):
         f'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" '
         f'stroke-linejoin="round" aria-hidden="true">{paths}</svg>'
     )
+
+
+@register.simple_tag(takes_context=True)
+def can_warehouse(context):
+    """آیا کاربر به «پنل انبارداری» شرکت جاری دسترسی دارد؟
+
+    دو دروازه **با هم**: مجوز ``doc.view`` (RBAC مشترک با حسابداری) و وجود
+    سطر ``WarehouseStaff`` فعال (یعنی به‌عنوان انباردار تعیین شده باشد).
+    این فقط برای منو است؛ ویوها دوباره سمت سرور چک می‌کنند.
+    """
+    request = context.get('request')
+    user = getattr(request, 'user', None)
+    if user is None or not getattr(user, 'is_authenticated', False):
+        return False
+    if user.is_superuser:
+        return True
+    company = getattr(request, 'active_company', None)
+    if company is None:
+        return False
+    from inventory.access import staff_row, user_can
+    if staff_row(user, company) is None:
+        return False
+    return user_can(user, company, 'doc.view')
+
+
+@register.simple_tag(takes_context=True)
+def can_do(context, code):
+    """مجوز حسابداری را برای نمایش (ناوبری/دکمه) بررسی می‌کند.
+
+    فقط برای UI است؛ ویوهای گزارش سمت سرور دوباره چک می‌کنند.
+    """
+    request = context.get('request')
+    user = getattr(request, 'user', None)
+    if user is None or not getattr(user, 'is_authenticated', False):
+        return False
+    if user.is_superuser:
+        return True
+    company = getattr(request, 'active_company', None)
+    if company is None:
+        return False
+    from ledger.services.access import user_can
+    return user_can(user, company, code)

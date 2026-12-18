@@ -1,0 +1,110 @@
+{% extends 'base.html' %}
+{% block title %}{% if is_edit %}ویرایش سند{% else %}سند جدید{% endif %} — AiCRM{% endblock %}
+{% block content %}
+<style>
+  .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:14px}
+  .form-grid label{display:block;font-size:13px;color:#5b6472;margin-bottom:4px}
+  .form-grid select,.form-grid input,.form-grid textarea{width:100%;padding:7px 9px;border:1px solid #d8dce3;border-radius:8px;font:inherit;box-sizing:border-box}
+  .lines-input td{padding:5px}
+  .lines-input select,.lines-input input{width:100%;padding:6px 7px;border:1px solid #d8dce3;border-radius:8px;font:inherit;box-sizing:border-box}
+  .led-table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e6e8ee;border-radius:10px;overflow:hidden}
+  .led-table th,.led-table td{padding:8px 10px;border-bottom:1px solid #eef0f4;text-align:right;font-size:14px}
+  .led-table th{background:#f6f7fa;color:#5b6472;font-weight:600}
+  .err-box{background:#fdecea;color:#8a1f11;border:1px solid #f5c6c0;border-radius:10px;padding:10px 14px;margin-bottom:12px}
+  .totals-row td{font-weight:700;background:#fafbfc}
+  .form-actions{display:flex;gap:8px;margin-top:12px}
+</style>
+<div class="page-head">
+  <h1>{% if is_edit %}ویرایش سند پیش‌نویس{% else %}ثبت سند جدید{% endif %}</h1>
+  <p class="muted">جمع بدهکار و بستانکار باید برابر باشد؛ سند به‌صورت پیش‌نویس ثبت می‌شود.</p>
+</div>
+{% if errors %}
+<div class="err-box"><strong>خطاها:</strong><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>
+{% endif %}
+<form method="post">
+  {% csrf_token %}
+  <div class="form-grid">
+    <div>
+      <label>سال مالی</label>
+      <select name="fiscal_year" required {% if is_edit %}disabled{% endif %}>
+        <option value="">— انتخاب کنید —</option>
+        {% for y in fiscal_years %}<option value="{{ y.pk }}" {% if form_fy == y.pk|stringformat:"s" %}selected{% endif %}>{{ y.name }}</option>{% endfor %}
+      </select>
+      {% if is_edit %}<input type="hidden" name="fiscal_year" value="{{ voucher.fiscal_year_id }}">{% endif %}
+    </div>
+    <div>
+      <label>تاریخ سند</label>
+      <input type="date" name="date" value="{{ form_date }}" required>
+    </div>
+    <div>
+      <label>نوع سند</label>
+      <select name="voucher_type" {% if is_edit %}disabled{% endif %}>
+        {% for v,l in type_choices %}<option value="{{ v }}" {% if form_type == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+      </select>
+    </div>
+    <div style="grid-column:1/-1">
+      <label>شرح سند</label>
+      <textarea name="description" rows="2">{{ form_description }}</textarea>
+    </div>
+  </div>
+  <table class="led-table lines-input">
+    <thead><tr><th style="width:34%">حساب</th><th>بدهکار</th><th>بستانکار</th><th>شرح قلم</th><th style="width:40px"></th></tr></thead>
+    <tbody id="lines-body">
+      {% for r in rows %}
+      <tr class="line-row">
+        <td>
+          <select name="line_account">
+            <option value="">— حساب —</option>
+            {% for a in accounts %}<option value="{{ a.pk }}" {% if r.account == a.pk|stringformat:"s" %}selected{% endif %}>{{ a.code }} — {{ a.name }}</option>{% endfor %}
+          </select>
+        </td>
+        <td><input type="text" name="line_debit" value="{{ r.debit }}" inputmode="decimal" placeholder="0"></td>
+        <td><input type="text" name="line_credit" value="{{ r.credit }}" inputmode="decimal" placeholder="0"></td>
+        <td><input type="text" name="line_description" value="{{ r.description }}"></td>
+        <td><button type="button" class="btn btn-ghost line-remove">✕</button></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+    <tfoot>
+      <tr class="totals-row"><td>جمع</td><td id="tot-d">0</td><td id="tot-c">0</td><td colspan="2" id="tot-bal"></td></tr>
+    </tfoot>
+  </table>
+  <div class="form-actions">
+    <button type="button" class="btn btn-ghost" id="add-line">＋ افزودن قلم</button>
+    <button type="submit" class="btn">{% if is_edit %}ذخیرهٔ تغییرات{% else %}ثبت سند{% endif %}</button>
+    <a class="btn btn-ghost" href="{% url 'ledger:voucher_list' %}">انصراف</a>
+  </div>
+</form>
+<script>
+(function(){
+  var body=document.getElementById('lines-body');
+  function row(){
+    var tr=document.createElement('tr');tr.className='line-row';
+    var opts='';
+    {% for a in accounts %}opts+='<option value="'+{{ a.pk }}+'">{{ a.code|escapejs }} — {{ a.name|escapejs }}</option>';{% endfor %}
+    tr.innerHTML='<td><select name="line_account"><option value="">— حساب —</option>'+opts+'</select></td>'
+      +'<td><input type="text" name="line_debit" placeholder="0"></td>'
+      +'<td><input type="text" name="line_credit" placeholder="0"></td>'
+      +'<td><input type="text" name="line_description"></td>'
+      +'<td><button type="button" class="btn btn-ghost line-remove">✕</button></td>';
+    return tr;
+  }
+  function refresh(){
+    var d=0,c=0;
+    body.querySelectorAll('tr').forEach(function(tr){
+      d+=parseFloat(tr.querySelector('[name=line_debit]').value.replace(/,/g,''))||0;
+      c+=parseFloat(tr.querySelector('[name=line_credit]').value.replace(/,/g,''))||0;
+    });
+    document.getElementById('tot-d').textContent=d.toLocaleString('fa-IR');
+    document.getElementById('tot-c').textContent=c.toLocaleString('fa-IR');
+    document.getElementById('tot-bal').textContent=Math.abs(d-c)<0.005?'✓ متوازن':'⚠ difference: '+(d-c);
+  }
+  document.getElementById('add-line').addEventListener('click',function(){body.appendChild(row());refresh();});
+  body.addEventListener('click',function(e){
+    if(e.target.classList.contains('line-remove')){e.target.closest('tr').remove();refresh();}
+  });
+  body.addEventListener('input',refresh);
+  refresh();
+})();
+</script>
+{% endblock %}

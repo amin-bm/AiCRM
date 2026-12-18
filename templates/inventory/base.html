@@ -1,0 +1,127 @@
+{% load static ui_tags %}<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>{% block title %}پنل انبارداری{% endblock %} | AiCRM</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%3E%3Cpath%20fill='%234f46e5'%20d='M12%202l2.3%207.7L22%2012l-7.7%202.3L12%2022l-2.3-7.7L2%2012l7.7-2.3L12%202z'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css">
+  <link rel="stylesheet" href="{% static 'css/panel.css' %}">
+  <link rel="stylesheet" href="{% static 'css/company-switcher.css' %}">
+  <link rel="stylesheet" href="{% static 'css/jalali.css' %}">
+  {% block extra_head %}{% endblock %}
+</head>
+<body class="pl-body">
+
+  <aside class="pl-side" id="pl-side">
+    <div class="pl-brand">
+      <span class="pl-brand-logo">{% svg_icon "zap" %}</span>
+      <span class="pl-brand-text">
+        <strong>انبارداری</strong>
+        <span>{{ company.name|default:"شرکتی انتخاب نشده" }}</span>
+      </span>
+      <button type="button" class="pl-side-close" id="pl-side-close" aria-label="بستن منو">{% svg_icon "x" %}</button>
+    </div>
+
+    <nav class="pl-nav" aria-label="ناوبری پنل انبارداری">
+      <span class="pl-nav-label">انبار</span>
+      <a class="pl-link {% if active_page == 'dashboard' %}is-active{% endif %}" href="{% url 'inventory:dashboard' %}">{% svg_icon "home" %}<span>داشبورد انبار</span></a>
+      <a class="pl-link {% if active_page == 'stock' %}is-active{% endif %}" href="{% url 'inventory:stock' %}">{% svg_icon "building" %}<span>موجودی کالا</span></a>
+      <a class="pl-link {% if active_page == 'transfer' %}is-active{% endif %}" href="{% url 'inventory:transfer' %}">{% svg_icon "trending-up" %}<span>انتقال کالا</span></a>
+
+      <span class="pl-nav-label">اسناد</span>
+      <a class="pl-link {% if active_page == 'receipt' %}is-active{% endif %}" href="{% url 'inventory:doc-list' %}?kind=receipt">{% svg_icon "plus" %}<span>رسید انبار</span></a>
+      <a class="pl-link {% if active_page == 'issue' %}is-active{% endif %}" href="{% url 'inventory:doc-list' %}?kind=issue">{% svg_icon "check-square" %}<span>حواله انبار</span></a>
+
+      <span class="pl-nav-label">کنترل موجودی</span>
+      <a class="pl-link {% if active_page == 'count' %}is-active{% endif %}" href="{% url 'inventory:count-list' %}">{% svg_icon "search" %}<span>شمارش موجودی</span></a>
+      <a class="pl-link {% if active_page == 'movements' %}is-active{% endif %}" href="{% url 'inventory:movements' %}">{% svg_icon "clock" %}<span>گردش کالا</span></a>
+      <a class="pl-link {% if active_page == 'report' %}is-active{% endif %}" href="{% url 'inventory:report' %}">{% svg_icon "flag" %}<span>گزارش انبار</span></a>
+
+      {% if can_manage_warehouses or can_manage_staff %}
+        <span class="pl-nav-label">تنظیمات</span>
+        <a class="pl-link {% if active_page == 'setup' %}is-active{% endif %}" href="{% url 'inventory:setup-warehouses' %}">{% svg_icon "building" %}<span>انبارها</span></a>
+        {% if can_manage_staff %}
+          <a class="pl-link {% if active_page == 'setup' %}is-active{% endif %}" href="{% url 'inventory:setup-staff' %}">{% svg_icon "users" %}<span>دسترسی انبارداران</span></a>
+        {% endif %}
+      {% endif %}
+
+      <span class="pl-nav-label">سایر پنل‌ها</span>
+      <a class="pl-link" href="{% url 'ledger:voucher_list' %}">{% svg_icon "briefcase" %}<span>پنل حسابداری</span></a>
+      <a class="pl-link" href="{% url 'panel:dashboard' %}">{% svg_icon "sparkle" %}<span>پنل مدیریت</span></a>
+      <a class="pl-link" href="{% url 'dashboard' %}">{% svg_icon "zap" %}<span>پنل CRM</span></a>
+    </nav>
+
+    <div class="pl-side-foot">
+      <div class="pl-user">
+        <span class="avatar">{{ user.username|first|upper }}</span>
+        <span>
+          <span class="pl-user-name">{{ user.get_full_name|default:user.username }}</span>
+          <span class="pl-user-role">انباردار{% if warehouses %} · {{ warehouses|length }} انبار{% endif %}</span>
+        </span>
+      </div>
+      <form method="post" action="{% url 'logout' %}">
+        {% csrf_token %}
+        <button type="submit" class="pl-side-btn danger">{% svg_icon "log-out" %} خروج از حساب</button>
+      </form>
+    </div>
+  </aside>
+
+  <div class="pl-backdrop" id="pl-backdrop" aria-hidden="true"></div>
+
+  <div class="pl-main">
+    <header class="pl-top">
+      <button type="button" class="pl-burger" id="pl-burger" aria-label="باز کردن منو" aria-controls="pl-side" aria-expanded="false">{% svg_icon "menu" %}</button>
+      <div>
+        <h1 class="pl-title">{% block page_title %}پنل انبارداری{% endblock %}</h1>
+        <p class="pl-sub">{% block page_sub %}{% endblock %}</p>
+      </div>
+      <div class="pl-top-actions">{% block page_actions %}{% endblock %}</div>
+    </header>
+
+    <div class="pl-content">
+      {% if messages %}
+        <div class="pl-flash">
+          {% for message in messages %}
+            <div class="pl-flash-item {{ message.tags|default:'info' }}" role="status">{{ message }}</div>
+          {% endfor %}
+        </div>
+      {% endif %}
+
+      {% if not company %}
+        <div class="card">
+          <h2 class="card-title">شرکت فعالی انتخاب نشده است</h2>
+          <p class="muted">برای استفاده از انبارداری ابتدا به پنل مدیریت بروید و در یک شرکت عضو شوید.</p>
+        </div>
+      {% elif not warehouses and not can_manage_warehouses and not can_manage_staff %}
+        <div class="card">
+          <h2 class="card-title">انباری به شما تخصیص داده نشده است</h2>
+          <p class="muted">مدیر شرکت باید شما را به انبار(های) مورد نظر اضافه کند.</p>
+        </div>
+      {% else %}
+        {% block content %}{% endblock %}
+      {% endif %}
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var side = document.getElementById('pl-side');
+      var burger = document.getElementById('pl-burger');
+      var close = document.getElementById('pl-side-close');
+      var backdrop = document.getElementById('pl-backdrop');
+      function toggle(open) {
+        side.classList.toggle('is-open', open);
+        backdrop.classList.toggle('is-show', open);
+        if (burger) burger.setAttribute('aria-expanded', open ? 'true' : 'false');
+      }
+      if (burger) burger.addEventListener('click', function () { toggle(true); });
+      if (close) close.addEventListener('click', function () { toggle(false); });
+      if (backdrop) backdrop.addEventListener('click', function () { toggle(false); });
+    })();
+  </script>
+  {% block extra_js %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,46 @@
+{% extends 'base.html' %}
+{% block title %}تراز آزمایشی — AiCRM{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>تراز آزمایشی</h1>
+  {% if tb.fiscal_year %}<p class="muted">شرکت: {{ company.name }} — سال مالی {{ tb.fiscal_year.name }} ({{ tb.fiscal_year.start_date }} تا {{ tb.fiscal_year.end_date }})</p>{% endif %}
+  <div class="report-actions">
+    <button class="btn btn-ghost" onclick="window.print()">چاپ</button>
+    <a class="btn btn-ghost" href="{% url 'finreports:hub' %}">گزارش‌ها</a>
+  </div>
+</div>
+{% include 'finreports/_fy_bar.html' %}
+{% if tb.empty %}
+<div class="card empty-note">داده‌ای برای نمایش نیست (سال مالی انتخاب نشده).</div>
+{% else %}
+<div class="card table-wrap">
+  <table class="table report-table">
+    <thead>
+      <tr><th>کد</th><th>حساب</th><th class="num">بدهکار</th><th class="num">بستانکار</th><th class="num">مانده</th><th>نوع مانده</th></tr>
+    </thead>
+    <tbody>
+      {% for r in tb.rows %}
+      <tr>
+        <td>{{ r.account.code }}</td>
+        <td>{{ r.account.name }}</td>
+        <td class="num">{{ r.debit }}</td>
+        <td class="num">{{ r.credit }}</td>
+        <td class="num">{{ r.balance }}</td>
+        <td>{% if r.balance_type == 'debtor' %}بدهکار{% elif r.balance_type == 'creditor' %}بستانکار{% else %}صفر{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+    <tfoot>
+      <tr class="total-row">
+        <td colspan="2"><strong>جمع کل</strong></td>
+        <td class="num"><strong>{{ tb.total_debit }}</strong></td>
+        <td class="num"><strong>{{ tb.total_credit }}</strong></td>
+        <td colspan="2">
+          {% if tb.balanced %}<span class="chip ok">تراز است ✓</span>{% else %}<span class="chip warn">عدم توازن!</span>{% endif %}
+        </td>
+      </tr>
+    </tfoot>
+  </table>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,115 @@
+{% extends 'base.html' %}
+{% block title %}سند {{ voucher.number|default:"پیش‌نویس" }} — AiCRM{% endblock %}
+{% block content %}
+<style>
+  .led-info{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-bottom:14px}
+  .led-info .cell{background:#fff;border:1px solid #e6e8ee;border-radius:10px;padding:10px 12px}
+  .led-info .cell b{display:block;font-size:12px;color:#5b6472;margin-bottom:4px}
+  .led-table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e6e8ee;border-radius:10px;overflow:hidden}
+  .led-table th,.led-table td{padding:8px 10px;border-bottom:1px solid #eef0f4;text-align:right;font-size:14px}
+  .led-table th{background:#f6f7fa;color:#5b6472;font-weight:600}
+  .badge{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px}
+  .badge-draft{background:#fff3d6;color:#8a6d1a}
+  .badge-final{background:#dff5e3;color:#1d7a35}
+  .num{text-align:left;direction:ltr;font-variant-numeric:tabular-nums}
+  .totals-row td{font-weight:700;background:#fafbfc}
+  .led-actions{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+  .led-actions form{display:inline}
+  .led-inv{background:#fff;border:1px solid #e6e8ee;border-right:3px solid #7c5cff;border-radius:10px;padding:10px 12px;margin-bottom:14px}
+  .led-inv-head{font-weight:700;font-size:14px;margin-bottom:8px}
+  .led-inv-note{font-weight:400;font-size:12px;color:#5b6472;margin-right:8px}
+  .led-inv-row{display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:6px 0;border-top:1px dashed #eef0f4;font-size:14px}
+  .led-inv-row:first-of-type{border-top:0}
+  .led-inv-no{font-weight:600}
+</style>
+<div class="page-head">
+  <h1>سند {{ voucher.number|default:"پیش‌نویس" }}
+    <span class="badge badge-{{ voucher.status }}">{{ voucher.get_status_display }}</span>
+  </h1>
+  <div class="led-actions">
+    <a class="btn btn-ghost" href="{% url 'ledger:voucher_list' %}">→ فهرست اسناد</a>
+    {% if voucher.status == 'draft' %}
+      {% if can_edit %}<a class="btn" href="{% url 'ledger:voucher_update' voucher.pk %}">ویرایش</a>
+      <form method="post" action="{% url 'ledger:voucher_finalize' voucher.pk %}"
+            onsubmit="return confirm('با نهایی‌کردن، سند قفل و شماره می‌گیرد. ادامه می‌دهید؟');">
+        {% csrf_token %}<button class="btn" type="submit">نهایی‌سازی</button>
+      </form>{% endif %}
+      {% if can_delete %}
+      <form method="post" action="{% url 'ledger:voucher_delete' voucher.pk %}"
+            onsubmit="return confirm('سند پیش‌نویس حذف شود؟');">
+        {% csrf_token %}<button class="btn btn-ghost" type="submit">حذف</button>
+      </form>{% endif %}
+    {% else %}
+      {% if not voucher.is_reversed and can_create %}
+      <form method="post" action="{% url 'ledger:voucher_reverse' voucher.pk %}"
+            onsubmit="return confirm('یک سند برگشت (اصلاحی) معکوس ساخته می‌شود. ادامه می‌دهید؟');">
+        {% csrf_token %}<button class="btn" type="submit">برگشت زدن</button>
+      </form>{% endif %}
+    {% endif %}
+  </div>
+</div>
+
+<div class="led-info">
+  <div class="cell"><b>تاریخ</b>{{ voucher.date|date:"Y/m/d" }}</div>
+  <div class="cell"><b>نوع سند</b>{{ voucher.get_voucher_type_display }}</div>
+  <div class="cell"><b>سال مالی</b>{{ voucher.fiscal_year.name }}</div>
+  <div class="cell"><b>ثبت‌کننده</b>{{ voucher.created_by.username|default:"—" }}</div>
+  <div class="cell"><b>شرح</b>{{ voucher.description|default:"—" }}</div>
+  {% if voucher.reverses %}
+  <div class="cell"><b>برگشتِ سند</b><a href="{% url 'ledger:voucher_detail' voucher.reverses.pk %}">سند {{ voucher.reverses.number|default:"پیش‌نویس" }}</a></div>
+  {% endif %}
+</div>
+
+{% if inventory_docs %}
+<div class="led-inv">
+  <div class="led-inv-head">سند(های) انبارِ متصل
+    <span class="led-inv-note">این سند از عملیات انبارداری ایجاد شده است.</span>
+  </div>
+  {% for item in inventory_docs %}
+  <div class="led-inv-row">
+    <span class="badge badge-final">{{ item.doc.get_kind_display }}</span>
+    <span class="num led-inv-no">
+      {% if item.can_open %}
+      <a href="{% url 'inventory:doc-detail' item.doc.pk %}" title="مشاهده در پنل انبارداری">سند انبار {{ item.doc.number|default:"پیش‌نویس" }}</a>
+      {% else %}
+      <span title="برای مشاهده به مجوز دیدن اسناد انبار نیاز است">سند انبار {{ item.doc.number|default:"پیش‌نویس" }}</span>
+      {% endif %}
+    </span>
+    <span>{{ item.doc.warehouse.name }}</span>
+    <span class="num">{{ item.doc.date|date:"Y/m/d" }}</span>
+    <span class="badge badge-{{ item.doc.status }}">{{ item.doc.get_status_display }}</span>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<table class="led-table">
+  <thead><tr><th>#</th><th>حساب</th><th>بدهکار</th><th>بستانکار</th><th>شرح</th></tr></thead>
+  <tbody>
+  {% for ln in lines %}
+    <tr>
+      <td>{{ forloop.counter }}</td>
+      <td>{{ ln.account.code }} — {{ ln.account.name }}</td>
+      <td class="num">{{ ln.debit }}</td>
+      <td class="num">{{ ln.credit }}</td>
+      <td>{{ ln.description|default:"—" }}</td>
+    </tr>
+  {% endfor %}
+  <tr class="totals-row">
+    <td colspan="2">جمع</td>
+    <td class="num">{{ voucher.total_debit }}</td>
+    <td class="num">{{ voucher.total_credit }}</td>
+    <td></td>
+  </tr>
+  </tbody>
+</table>
+
+{% if reversals %}
+<h3>سند(های) برگشت‌خورنده</h3>
+<ul>
+  {% for r in reversals %}
+  <li><a href="{% url 'ledger:voucher_detail' r.pk %}">سند {{ r.number|default:"پیش‌نویس" }}</a> — {{ r.date|date:"Y/m/d" }} توسط {{ r.created_by.username|default:"—" }}</li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endblock %}

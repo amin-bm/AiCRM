@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% block title %}فاکتورهای خرید{% endblock %}
+{% block content %}
+{% include 'trading/_trading_css.html' %}
+<h1>{{ title }}</h1>
+<p class="tr-muted">شرکت: {{ company.name }} — {{ total }} فاکتور خرید</p>
+{% if can_create %}<a class="btn" href="{% url 'trading:purchase_create' %}">+ فاکتور خرید جدید</a>{% endif %}
+<form method="get" class="tr-toolbar">
+  <input type="search" name="q" value="{{ q }}" placeholder="شماره / توضیح">
+  <select name="status"><option value="">همهٔ وضعیت‌ها</option>
+    {% for code, label in status_choices %}<option value="{{ code }}" {% if code == status %}selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  <select name="supplier"><option value="">همهٔ فاکتور خرید</option>
+    {% for p in parties %}<option value="{{ p.pk }}" {% if p.pk|stringformat:'s' == who_id %}selected{% endif %}>{{ p.name }}</option>{% endfor %}
+  </select>
+  <input type="date" name="from" value="{{ date_from }}"><input type="date" name="to" value="{{ date_to }}">
+  <button class="btn" type="submit">فیلتر</button>
+</form>
+<table class="tr-table">
+  <tr><th>شماره</th><th>تاریخ</th><th>فروشنده</th><th>انبار</th><th class="tr-num">مبلغ کل</th><th class="tr-num">پرداخت/وصول</th><th class="tr-num">مانده</th><th>وضعیت</th></tr>
+  {% for inv in invoices %}
+  <tr>
+    <td><a href="{% url 'trading:purchase_detail' inv.pk %}">{{ inv.number }}</a></td>
+    <td>{{ inv.date }}</td><td>{{ inv.supplier }}</td><td>{{ inv.warehouse.name|default:'-' }}</td>
+    <td class="tr-num">{{ inv.total }}</td><td class="tr-num">{{ inv.paid_amount }}</td><td class="tr-num">{{ inv.balance }}</td>
+    <td><span class="tr-badge">{{ inv.get_status_display }}</span></td>
+  </tr>
+  {% empty %}<tr><td colspan="8" class="tr-muted">موردی ثبت نشده است.</td></tr>{% endfor %}
+</table>
+{% if paginator.num_pages > 1 %}
+<div class="tr-pager">
+  {% if page > 1 %}<a class="btn" href="?page={{ page|add:'-1' }}&q={{ q }}&status={{ status }}&supplier={{supplier}}&from={{ date_from }}&to={{ date_to }}">قبلی</a>{% endif %}
+  <span class="tr-muted">صفحه {{ page }} از {{ paginator.num_pages }}</span>
+  {% if page < paginator.num_pages %}<a class="btn" href="?page={{ page|add:'1' }}&q={{ q }}&status={{ status }}&supplier={{supplier}}&from={{ date_from }}&to={{ date_to }}">بعدی</a>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

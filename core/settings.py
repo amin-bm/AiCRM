@@ -51,6 +51,10 @@ INSTALLED_APPS = [
     'deals',
     'tasks',
     'callaudit',
+    'ledger',
+    'trading',
+    'inventory',
+    'finreports',  # گزارش‌های مالی (فقط خواندنی)
 ]
 
 MIDDLEWARE = [

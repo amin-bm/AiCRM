@@ -1,0 +1,54 @@
+{% extends 'base.html' %}
+{% block title %}ترازنامه — AiCRM{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>ترازنامه</h1>
+  {% if bs.fiscal_year %}<p class="muted">شرکت: {{ company.name }} — تا پایان سال مالی {{ bs.fiscal_year.name }}</p>{% endif %}
+  <div class="report-actions">
+    <button class="btn btn-ghost" onclick="window.print()">چاپ</button>
+    <a class="btn btn-ghost" href="{% url 'finreports:hub' %}">گزارش‌ها</a>
+  </div>
+</div>
+{% include 'finreports/_fy_bar.html' %}
+{% if bs.empty %}
+<div class="card empty-note">داده‌ای برای نمایش نیست (سال مالی انتخاب نشده).</div>
+{% else %}
+<div class="bs-grid">
+  <div class="card">
+    <h2>دارایی‌ها</h2>
+    <table class="table report-table">
+      <tbody>
+        {% for r in bs.assets_rows %}<tr><td>{{ r.account.code }} — {{ r.account.name }}</td><td class="num">{{ r.amount }}</td></tr>{% endfor %}
+        <tr class="total-row"><td><strong>جمع دارایی‌ها</strong></td><td class="num"><strong>{{ bs.assets_total }}</strong></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="card">
+    <h2>بدهی‌ها</h2>
+    <table class="table report-table">
+      <tbody>
+        {% for r in bs.liabilities_rows %}<tr><td>{{ r.account.code }} — {{ r.account.name }}</td><td class="num">{{ r.amount }}</td></tr>{% endfor %}
+        <tr class="total-row"><td><strong>جمع بدهی‌ها</strong></td><td class="num"><strong>{{ bs.liabilities_total }}</strong></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="card">
+    <h2>سرمایه</h2>
+    <table class="table report-table">
+      <tbody>
+        {% for r in bs.equity_rows %}<tr><td>{{ r.account.code }} — {{ r.account.name }}</td><td class="num">{{ r.amount }}</td></tr>{% endfor %}
+        <tr><td>نتیجهٔ دورهٔ جاری</td><td class="num">{{ bs.current_period_result }}</td></tr>
+        <tr class="total-row"><td><strong>جمع سرمایه</strong></td><td class="num"><strong>{{ bs.equity_total }}</strong></td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+<div class="card result-card {% if bs.equation_ok %}ok{% else %}warn{% endif %}">
+  {% if bs.equation_ok %}
+  <h2>معادلهٔ حسابداری برقرار است ✓<span class="muted"> (دارایی = بدهی + سرمایه)</span></h2>
+  {% else %}
+  <h2>هشدار: معادلهٔ حسابداری برقرار نیست!</h2>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

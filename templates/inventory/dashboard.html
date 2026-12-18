@@ -1,0 +1,142 @@
+{% extends 'inventory/base.html' %}
+{% load ui_tags %}
+
+{% block title %}داشبورد انبار{% endblock %}
+{% block page_title %}داشبورد انبار{% endblock %}
+{% block page_sub %}{% jalali_today %}{% endblock %}
+{% block page_actions %}
+  {% if can_create %}
+    <a class="btn btn-primary" href="{% url 'inventory:doc-create' 'receipt' %}">{% svg_icon 'plus' %} رسید جدید</a>
+    <a class="btn btn-ghost" href="{% url 'inventory:doc-create' 'issue' %}">{% svg_icon 'check-square' %} حواله جدید</a>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+  <div class="kpi-grid">
+    <div class="kpi blue">
+      <div class="kpi-top"><span class="kpi-label">انبارهای تحت دسترسی</span>
+        <span class="kpi-ic">{% svg_icon 'building' %}</span></div>
+      <div class="kpi-value">{% fa warehouses|length %}</div>
+      <div class="kpi-meta">{{ kpis.wh_products }} ردیف موجودی در این انبارها</div>
+    </div>
+    <div class="kpi green">
+      <div class="kpi-top"><span class="kpi-label">اقلام دارای مانده</span>
+        <span class="kpi-ic">{% svg_icon 'check-circle' %}</span></div>
+      <div class="kpi-value">{% fa kpis.wh_products %}</div>
+      <div class="kpi-meta">در کل {% fa products_count %} کالا تعریف شده است</div>
+    </div>
+    <div class="kpi amber">
+      <div class="kpi-top"><span class="kpi-label">پیش‌نویس‌های سند</span>
+        <span class="kpi-ic">{% svg_icon 'edit' %}</span></div>
+      <div class="kpi-value">{% fa kpis.draft_docs %}</div>
+      <div class="kpi-meta">برای اعمال روی موجودی باید تأیید شوند</div>
+    </div>
+    <div class="kpi purple">
+      <div class="kpi-top"><span class="kpi-label">شمارش‌های باز</span>
+        <span class="kpi-ic">{% svg_icon 'search' %}</span></div>
+      <div class="kpi-value">{% fa kpis.count_open %}</div>
+      <div class="kpi-meta"><a href="{% url 'inventory:count-list' %}">مشاهدهٔ شمارش‌ها</a></div>
+    </div>
+    {% if can_value %}
+      <div class="kpi">
+        <div class="kpi-top"><span class="kpi-label">ارزش ریالی موجودی</span>
+          <span class="kpi-ic">{% svg_icon 'trending-up' %}</span></div>
+        <div class="kpi-value">{% fa kpis.count_value %}</div>
+        <div class="kpi-meta">بر اساس بهای میانگین موزون</div>
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="pl-grid">
+    <div class="card">
+      <div class="card-head">
+        <h2>{% svg_icon 'clock' %} آخرین گردش کالا</h2>
+        <div class="card-head-actions"><a class="btn btn-ghost btn-sm" href="{% url 'inventory:movements' %}">همه</a></div>
+      </div>
+      <div class="table-wrap">
+        <table class="pl-table">
+          <thead>
+            <tr><th>تاریخ</th><th>نوع</th><th>کالا</th><th>انبار</th><th class="num">مقدار</th><th class="num">مانده بعد</th></tr>
+          </thead>
+          <tbody>
+            {% for m in recent %}
+              <tr>
+                <td class="nowrap">{% jalali_short m.date %}</td>
+                <td><span class="badge {% if m.is_inbound %}green{% else %}amber{% endif %}">{{ m.get_movement_type_display }}</span></td>
+                <td>{{ m.product.name }} <span class="muted small">{% fa m.product.sku %}</span></td>
+                <td>{{ m.warehouse.name }}</td>
+                <td class="num">{% if m.is_inbound %}+{% else %}−{% endif %}{{ m.qty }}</td>
+                <td class="num">{{ m.qty_after }}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="6" class="center muted">هنوز تراکنشی ثبت نشده است.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>{% svg_icon 'search' %} آخرین شمارش موجودی</h2>
+        <div class="card-head-actions"><a class="btn btn-ghost btn-sm" href="{% url 'inventory:count-list' %}">همه</a></div>
+      </div>
+      {% if counts %}
+        <div class="list">
+          {% for c in counts %}
+            <a class="list-item" href="{% url 'inventory:count-detail' c.pk %}">
+              <span class="list-item-main">
+                <strong>{{ c.warehouse.name }} — {% jalali_short c.date %}</strong>
+                <span>ثبت‌کننده: {{ c.created_by.get_full_name|default:c.created_by.username }}</span>
+              </span>
+              <span class="list-item-side">
+                <span class="badge {% if c.status == 'approved' %}green{% elif c.status == 'cancelled' %}red{% else %}blue{% endif %}">{{ c.get_status_display }}</span>
+              </span>
+            </a>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="empty"><p>شمارشی ثبت نشده است.</p></div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="pl-grid">
+    <div class="card">
+      <div class="card-head"><h2>{% svg_icon 'building' %} بیشترین موجودی</h2>
+        <div class="card-head-actions"><a class="btn btn-ghost btn-sm" href="{% url 'inventory:stock' %}">موجودی کالا</a></div>
+      </div>
+      {% if top %}
+        <div class="card-body tight">
+          {% for b in top %}
+            <div class="list-item">
+              <span class="list-item-main">
+                <strong>{{ b.product.name }}</strong>
+                <span>{{ b.warehouse.name }}{% if can_value %} · {% fa b.value %} ریال{% endif %}</span>
+              </span>
+              <span class="list-item-side"><span class="code-chip">{% fa b.qty %} {{ b.product.unit.name }}</span></span>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="empty"><p>موجودی‌ای در انبارهای شما نیست.</p></div>
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>{% svg_icon 'briefcase' %} انبارهای شما</h2></div>
+      <div class="table-wrap">
+        <table class="pl-table">
+          <thead><tr><th>انبار</th><th class="center">وضعیت</th></tr></thead>
+          <tbody>
+            {% for w in warehouses %}
+              <tr>
+                <td>{{ w.name }}{% if w.is_main %} <span class="badge purple">اصلی</span>{% endif %}</td>
+                <td class="center">{% if w.is_active %}<span class="badge green">فعال</span>{% else %}<span class="badge red">غیرفعال</span>{% endif %}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+{% endblock %}

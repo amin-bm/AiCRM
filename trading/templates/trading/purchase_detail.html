@@ -1,0 +1,63 @@
+{% extends 'base.html' %}
+{% block title %}فاکتور خرید {{ invoice.number }}{% endblock %}
+{% block content %}
+{% include 'trading/_trading_css.html' %}
+<h1>{{ title }} {{ invoice.number }}</h1>
+<p class="tr-muted">تاریخ: {{ invoice.date }} — فروشنده: {{ invoice.supplier }}</p>
+<div class="tr-cards">
+  <div class="tr-card"><span>جمع ناخالص</span><b>{{ invoice.subtotal }}</b></div>
+  <div class="tr-card"><span>تخفیف</span><b>{{ invoice.discount_total }}</b></div>
+  <div class="tr-card"><span>مالیات و عوارض</span><b>{{ invoice.vat_total }}</b></div>
+  <div class="tr-card"><span>مبلغ کل</span><b>{{ invoice.total }}</b></div>
+  <div class="tr-card"><span>پرداخت‌شده</span><b>{{ invoice.paid_amount }}</b></div>
+  <div class="tr-card"><span>مانده</span><b>{{ invoice.balance }}</b></div>
+</div>
+<p>وضعیت: <span class="tr-badge">{{ invoice.get_status_display }}</span>
+   {% if invoice.description %} — توضیح: {{ invoice.description }}{% endif %}</p>
+
+<table class="tr-table">
+  <tr><th>#</th><th>کالا</th><th>شرح</th><th class="tr-num">مقدار</th><th class="tr-num">بهای واحد</th><th class="tr-num">تخفیف</th><th class="tr-num">جمع</th></tr>
+  {% for line in lines %}
+  <tr>
+    <td>{{ forloop.counter }}</td>
+    <td>{{ line.product.name|default:'-' }}</td>
+    <td>{{ line.description }}</td>
+    <td class="tr-num">{{ line.qty }}</td>
+    <td class="tr-num">{{ line.unit_price }}</td>
+    <td class="tr-num">{{ line.discount }}</td>
+    <td class="tr-num">{{ line.net }}</td>
+  </tr>
+  {% empty %}<tr><td colspan="7" class="tr-muted">قلمی ثبت نشده است.</td></tr>{% endfor %}
+</table>
+
+<div class="tr-cards">
+  {% if voucher %}<div class="tr-card"><span>سند مالی</span>
+    <a href="{% url 'ledger:voucher_detail' voucher.pk %}">{{ voucher.number|default:voucher.pk }}</a></div>{% endif %}
+  {% if doc %}<div class="tr-card"><span>سند رسید انبار</span>
+    <a href="{% url 'inventory:doc-detail' doc.pk %}">{{ doc.number|default:doc.pk }}</a></div>{% endif %}
+</div>
+
+{% if can_post %}
+<div class="tr-form">
+  <h3>ثبت پرداخت</h3>
+  <form method="post" action="{% url 'trading:purchase_pay' invoice.pk %}">{% csrf_token %}
+    <label>مبلغ<input type="number" step="0.01" min="0.01" name="amount" required></label>
+    <label>روش<select name="method">
+      <option value="cash">نقدی</option><option value="bank">بانکی</option><option value="card">کارت</option>
+    </select></label>
+    <label>توضیح<input type="text" name="note"></label>
+    <button class="btn" type="submit">ثبت پرداخت</button>
+  </form>
+</div>
+{% endif %}
+
+{% if can_cancel %}
+<div class="tr-form">
+  <h3>ابطال فاکتور</h3>
+  <form method="post" action="{% url 'trading:purchase_cancel' invoice.pk %}" onsubmit="return confirm('فاکتور ابطال شود؟ سند معکوس صادر و موجودی برگشت می‌خورد.')">{% csrf_token %}
+    <label>دلیل ابطال<input type="text" name="note"></label>
+    <button class="btn" type="submit">ابطال فاکتور</button>
+  </form>
+</div>
+{% endif %}
+{% endblock %}
