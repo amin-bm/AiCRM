@@ -10,7 +10,7 @@ from accounts.models import CompanyMember
 from companies.models import Company
 from ledger.services.access import user_can
 
-from .services import account_ledger, reports, stockrecon, stockval
+from .services import account_ledger, journal, reports, stockrecon, stockval
 
 PERM_VIEW = 'report.view'
 PERM_FIN = 'report.financial'
@@ -127,6 +127,40 @@ def account_ledger_view(request):
     ctx['party_options'] = (account_ledger.party_rows(company, fy, account)
                             if account is not None else [])
     return render(request, 'finreports/account_ledger.html', ctx)
+
+
+@login_required
+@require_GET
+def journal_view(request):
+    """روزنامهٔ کل: اسناد ثبت‌شده به ترتیب تاریخ.
+
+    گیت‌ها مثل دفتر معین: ``report.view`` برای خود صفحه و ``voucher.view``
+    فقط برای *لینک‌شدنِ* شمارهٔ سند؛ بدون آن شماره متنِ بی‌لینک است.
+    """
+    request_global[0] = request
+    user = request.user
+    company, ctx = _context(request, user)
+    err = _guard(user, company, 'finreports/journal.html')
+    if err:
+        return err
+
+    ctx['can_voucher'] = user_can(user, company, 'voucher.view')
+    ctx['account_list'] = account_ledger.accounts(company)
+    ctx['selected_error'] = None
+
+    account, err_account = account_ledger.resolve_account(company, request.GET.get('account'))
+    if err_account:
+        ctx['selected_error'] = 'account'   # پارامتر خراب: بی‌صدا بی‌فیلتر نمی‌گذاریم
+
+    as_of = parse_date(request.GET.get('as_of') or '') or None
+    if (request.GET.get('as_of') or '') and as_of is None:
+        ctx['selected_error'] = ctx['selected_error'] or 'as_of'
+
+    ctx['account'] = account
+    ctx['as_of'] = as_of
+    ctx['data'] = journal.journal(company, fy=ctx['fiscal_year'],
+                                  account=account, as_of=as_of)
+    return render(request, 'finreports/journal.html', ctx)
 
 
 @login_required

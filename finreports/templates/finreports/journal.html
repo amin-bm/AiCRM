@@ -1,0 +1,109 @@
+{% extends 'base.html' %}
+{% block title %}روزنامهٔ کل — AiCRM{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>روزنامهٔ کل</h1>
+  {% if company %}<p class="muted">شرکت: {{ company.name }}{% if fiscal_year %} — سال مالی {{ fiscal_year.name }} ({{ fiscal_year.start_date }} تا {{ fiscal_year.end_date }}){% endif %}</p>{% endif %}
+  <div class="report-actions">
+    <button class="btn btn-ghost" onclick="window.print()">چاپ</button>
+    <a class="btn btn-ghost" href="{% url 'finreports:account_ledger' %}{% if fiscal_year %}?fy={{ fiscal_year.pk }}{% endif %}">دفتر معین</a>
+    <a class="btn btn-ghost" href="{% url 'finreports:hub' %}">گزارش‌ها</a>
+  </div>
+</div>
+{% include 'finreports/_fy_bar.html' %}
+
+{% if company %}
+<form method="get" action="" class="card gl-filter">
+  {% if request.GET.company %}<input type="hidden" name="company" value="{{ request.GET.company }}">{% endif %}
+  {% if fiscal_year %}<input type="hidden" name="fy" value="{{ fiscal_year.pk }}">{% endif %}
+  <label for="acc-select"><strong>حساب:</strong></label>
+  <select id="acc-select" name="account" onchange="this.form.submit()">
+    <option value="">— همهٔ حساب‌ها —</option>
+    {% for a in account_list %}
+    <option value="{{ a.pk }}" {% if account and a.pk == account.pk %}selected{% endif %}>{{ a.code }} — {{ a.name }}</option>
+    {% endfor %}
+  </select>
+  <label for="asof"><strong>تا تاریخ:</strong></label>
+  <input type="date" id="asof" name="as_of" value="{{ as_of|date:'Y-m-d' }}">
+  <button class="btn" type="submit">نمایش</button>
+  <noscript><button type="submit">بازخوانی</button></noscript>
+</form>
+
+{% if selected_error == 'account' %}
+<div class="card empty-note warn-note">حسابِ درخواستی پیدا نشد یا متعلق به شرکت دیگری است؛ فیلتر حسابی اعمال نشده و همهٔ اسناد نمایش داده می‌شود.</div>
+{% elif selected_error == 'as_of' %}
+<div class="card empty-note warn-note">تاریخِ «تا» معتبر نیست و نادیده گرفته شد.</div>
+{% endif %}
+
+{% if not data.rows %}
+<div class="card empty-note">در این محدوده هیچ سند نهایی‌شده‌ای ثبت نشده است.</div>
+{% else %}
+<div class="card journal-summary">
+  <h2>کنترل‌های صحت</h2>
+  <p class="muted">جمع‌های «کل دوره» روی همهٔ اسناد ثبت‌شدهٔ این محدوده زده می‌شوند، نه فقط روی ردیف‌های فیلترشده؛ پس فیلترِ حساب نمی‌تواند ترازبودن را پنهان یا جعل کند.</p>
+  {% if data.balanced %}
+  <p class="chip ok">جمع بدهکار با جمع بستانکارِ کل دوره می‌خواند.</p>
+  {% else %}
+  <p class="chip warn">هشدار: جمع بدهکار با بستانکارِ کل دوره نمی‌خواند؛ این گزارش قابل استناد نیست.</p>
+  {% endif %}
+  {% if data.ties_to_vouchers %}
+  <p class="chip ok">جمع اقلامِ اسنادِ نمایش‌داده‌شده با جمعِ خودِ سرسندشان می‌خواند.</p>
+  {% else %}
+  <p class="chip warn">هشدار: اقلامِ یکی از اسناد با جمعِ سرسندش نمی‌خواند؛ سند را در حسابداری بررسی کنید.</p>
+  {% endif %}
+  {% if data.truncated %}
+  <p class="chip warn">اسنادِ بیشتری وجود دارد ولی سقفِ نمایش پر شده است؛ برای سندِ مشخص از فیلترِ حساب یا «تا تاریخ» استفاده کنید.</p>
+  {% endif %}
+  <div class="gl-figures">
+    <div class="gl-box"><span>جمع بدهکار دوره</span><strong class="num">{{ data.total_debit }}</strong></div>
+    <div class="gl-box"><span>جمع بستانکار دوره</span><strong class="num">{{ data.total_credit }}</strong></div>
+    <div class="gl-box"><span>اسناد</span><strong class="num">{{ data.vouchers_count }}</strong></div>
+    <div class="gl-box"><span>قلم‌ها</span><strong class="num">{{ data.lines_count }}</strong></div>
+  </div>
+  {% if data.account_filtered %}<p class="muted">فیلترِ حساب فعال است: فقط سند‌هایی که لااقل یک قلمِشان این حساب باشد و فقط همان قلم‌ها چاپ شده‌اند؛ جمع‌های بالا هنوز جمعِ کل دوره‌اند.</p>{% endif %}
+  {% if as_of %}<p class="muted">تا تاریخ: {{ as_of }}</p>{% endif %}
+</div>
+
+<div class="card table-wrap">
+  <table class="table report-table journal-table">
+    <thead>
+      <tr><th>تاریخ</th><th>سند</th><th>حساب</th><th>شخص</th><th>شرح</th><th class="num">بدهکار</th><th class="num">بستانکار</th></tr>
+    </thead>
+    <tbody>
+      {% for b in data.rows %}
+      <tr class="voucher-head">
+        <td>{{ b.date }}</td>
+        <td>{% if can_voucher %}<a href="{% url 'ledger:voucher_detail' pk=b.voucher.pk %}">{{ b.number|default:b.voucher.pk }}</a>{% else %}{{ b.number|default:b.voucher.pk }}{% endif %}</td>
+        <td colspan="3" class="desc">{{ b.description|default:b.type }}</td>
+        <td class="num">{{ b.debit }}</td>
+        <td class="num">{{ b.credit }}</td>
+      </tr>
+      {% for ln in b.lines %}
+      <tr class="line-row">
+        <td></td><td></td>
+        <td>{{ ln.account.code }} — {{ ln.account.name }}</td>
+        <td>{% if ln.party %}{{ ln.party.name }}{% else %}—{% endif %}</td>
+        <td class="desc">{{ ln.description|default:''|truncatechars:60 }}</td>
+        <td class="num">{{ ln.debit }}</td>
+        <td class="num">{{ ln.credit }}</td>
+      </tr>
+      {% endfor %}
+      {% endfor %}
+    </tbody>
+    <tfoot>
+      <tr class="total-row">
+        <td colspan="5"><strong>جمعِ اسنادِ نمایش‌داده‌شده</strong></td>
+        <td class="num"><strong>{{ data.shown_debit }}</strong></td>
+        <td class="num"><strong>{{ data.shown_credit }}</strong></td>
+      </tr>
+      <tr class="total-row">
+        <td colspan="5"><strong>جمعِ کلِ دوره (همهٔ حساب‌ها)</strong></td>
+        <td class="num"><strong>{{ data.total_debit }}</strong></td>
+        <td class="num"><strong>{{ data.total_credit }}</strong></td>
+      </tr>
+    </tfoot>
+  </table>
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}
