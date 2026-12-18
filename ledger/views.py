@@ -160,6 +160,20 @@ def _form_ctx(request, user, company, voucher=None, errors=None):
     return ctx
 
 
+def _nav_qs(request, skip=('page',)):
+    """QueryString فعلی بدون کلیدهای داده‌شده.
+
+    برای لینک صفحه‌بندی: لینک «بعدی/قبلی» باید فیلترهای کاربر (سال مالی،
+    وضعیت، جستجو) و ``?company=`` سوپریوزر را با خود ببرد، وگرنه صفحهٔ دوم
+    کاربر را به فهرست بی‌فیلتر پرتاب می‌کند.
+    """
+    qd = request.GET.copy()
+    for key in skip:
+        if key in qd:
+            del qd[key]
+    return qd.urlencode()
+
+
 @login_required
 @require_GET
 def voucher_list(request):
@@ -198,6 +212,7 @@ def voucher_list(request):
         'fy': fy, 'status': status, 'q': q,
         'page': page, 'last_page': last_page, 'total': total,
         'status_choices': Voucher.Status.choices,
+        'nav_qs': _nav_qs(request),
     }
     ctx.update(_perm_ctx(request, user, company))
     return render(request, 'ledger/voucher_list.html', ctx)

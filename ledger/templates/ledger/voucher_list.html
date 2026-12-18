@@ -19,6 +19,7 @@
   {% if can_create %}<a class="btn" href="{% url 'ledger:voucher_create' %}">＋ سند جدید</a>{% endif %}
 </div>
 <form method="get" class="led-toolbar">
+  {% if request.GET.company %}<input type="hidden" name="company" value="{{ request.GET.company }}">{% endif %}
   <select name="fy">
     <option value="">همهٔ سال‌های مالی</option>
     {% for y in fiscal_years %}<option value="{{ y.pk }}" {% if fy and fy.pk == y.pk %}selected{% endif %}>{{ y.name }}</option>{% endfor %}
@@ -54,9 +55,9 @@
 </table>
 {% if last_page > 1 %}
 <div class="led-toolbar" style="margin-top:10px">
-  {% if page > 1 %}<a class="btn btn-ghost" href="?page={{ page|add:"-1" }}">قبلی</a>{% endif %}
+  {% if page > 1 %}<a class="btn btn-ghost" href="?{% if nav_qs %}{{ nav_qs }}&amp;{% endif %}page={{ page|add:"-1" }}">قبلی</a>{% endif %}
   <span>صفحهٔ {{ page }} از {{ last_page }}</span>
-  {% if page < last_page %}<a class="btn btn-ghost" href="?page={{ page|add:"1" }}">بعدی</a>{% endif %}
+  {% if page < last_page %}<a class="btn btn-ghost" href="?{% if nav_qs %}{{ nav_qs }}&amp;{% endif %}page={{ page|add:"1" }}">بعدی</a>{% endif %}
 </div>
 {% endif %}
 {% endblock %}

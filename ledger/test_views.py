@@ -9,6 +9,7 @@ from django.urls import reverse
 from companies.models import Company
 from ledger.models import Account, Voucher
 from ledger.services.fiscal import create_fiscal_year
+from ledger.views import PAGE_SIZE
 
 
 class VoucherViewsTests(TestCase):
@@ -107,6 +108,48 @@ class VoucherViewsTests(TestCase):
         self.assertEqual(new.reverses_id, v.pk)
         v.refresh_from_db()
         self.assertTrue(v.is_reversed)
+
+    # ── پارامترهای آدرس ──────────────────────────────────────────
+    def _many(self, n):
+        Voucher.objects.bulk_create([
+            Voucher(company=self.company, fiscal_year=self.fy,
+                    date=date(2026, 4, 1), status=Voucher.Status.FINAL,
+                    description='سند %d' % i, created_by=self.user)
+            for i in range(n)
+        ])
+
+    def test_pagination_keeps_filters_and_company(self):
+        """لینک صفحهٔ دوم باید فیلترها و ``?company=`` سوپریوزر را با خود ببرد.
+
+        بدون این، «بعدی» کاربر را به فهرست بی‌فیلتر پرتاب می‌کند و فیلترِ
+        انتخاب‌شده‌اش بی‌صدا گم می‌شود.
+        """
+        self._many(PAGE_SIZE + 2)
+        r = self.client.get(reverse('ledger:voucher_list'),
+                            {'fy': self.fy.pk, 'status': Voucher.Status.FINAL,
+                             'company': self.company.pk})
+        self.assertEqual(r.context['last_page'], 2)
+        self.assertEqual(r.context['nav_qs'],
+                         'fy=%d&status=final&company=%d' % (self.fy.pk, self.company.pk))
+        # در HTML، ``&`` جداکنندهٔ پارامترها escape می‌شود
+        self.assertIn('status=final&amp;company=%d&amp;page=2' % self.company.pk,
+                      r.content.decode())
+
+    def test_pagination_without_filters_has_bare_page_link(self):
+        self._many(PAGE_SIZE + 1)
+        r = self.client.get(reverse('ledger:voucher_list'))
+        self.assertEqual(r.context['nav_qs'], '')
+        self.assertIn('page=2"', r.content.decode())
+
+    def test_filter_form_carries_company_param(self):
+        """فرم فیلتر، شرکتِ انتخابی سوپریوزر را در ثبت‌بعدی نگه می‌دارد."""
+        other = Company.objects.create(name='شرکت ب')
+        r = self.client.get(reverse('ledger:voucher_list'), {'company': other.pk})
+        self.assertContains(r, 'name="company" value="%d"' % other.pk)
+        r2 = self.client.get(reverse('ledger:voucher_list'),
+                             {'company': other.pk, 'status': Voucher.Status.DRAFT})
+        self.assertEqual(r2.context['company'].pk, other.pk)
+        self.assertEqual(r2.context['status'], 'draft')
 
     def test_reverse_draft_blocked(self):
         self.client.post(reverse('ledger:voucher_create'), self._post_data())
