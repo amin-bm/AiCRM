@@ -22,6 +22,10 @@
     <h2>تراز آزمایشی</h2>
     <p class="muted">ماندهٔ همهٔ حساب‌ها در سال مالی انتخابی + کنترل توازن بدهکار/بستانکار.</p>
   </a>
+  <a class="card report-card" href="{% url 'finreports:account_ledger' %}{% if fiscal_year %}?fy={{ fiscal_year.pk }}{% endif %}">
+    <h2>دفتر معین</h2>
+    <p class="muted">ریز گردش یک حساب (کل/معین): ماندهٔ اول دوره، قلم‌به‌قلم اسناد نهایی و ماندهٔ پایان دوره؛ با فیلتر شخص و تاریخ.</p>
+  </a>
   {% if can_financial %}
   <a class="card report-card" href="{% url 'finreports:pnl' %}{% if fiscal_year %}?fy={{ fiscal_year.pk }}{% endif %}">
     <h2>صورت سود و زیان</h2>

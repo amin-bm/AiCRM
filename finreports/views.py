@@ -3,13 +3,14 @@
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import render
+from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_GET
 
 from accounts.models import CompanyMember
 from companies.models import Company
 from ledger.services.access import user_can
 
-from .services import reports, stockrecon, stockval
+from .services import account_ledger, reports, stockrecon, stockval
 
 PERM_VIEW = 'report.view'
 PERM_FIN = 'report.financial'
@@ -79,6 +80,53 @@ def trial_balance(request):
         return err
     ctx['tb'] = reports.get_trial_balance(company, ctx['fiscal_year'])
     return render(request, 'finreports/trial_balance.html', ctx)
+
+
+@login_required
+@require_GET
+def account_ledger_view(request):
+    """دفتر معین: گردش یک حساب و پرده‌برداری از تراز آزمایشی.
+
+    گیت‌ها: ``report.view`` برای خودِ صفحه (همراه تراز آزمایشی) و
+    ``voucher.view`` فقط برای *لینک‌شدنِ* شمارهٔ سند؛ بدون آن شمارهٔ سند
+    متنِ بی‌لینک است تا وجود/آدرس اسناد فاش نشود.
+    """
+    request_global[0] = request
+    user = request.user
+    company, ctx = _context(request, user)
+    err = _guard(user, company, 'finreports/account_ledger.html')
+    if err:
+        return err
+
+    ctx['can_voucher'] = user_can(user, company, 'voucher.view')
+    ctx['account_list'] = account_ledger.accounts(company)
+    ctx['selected_error'] = None
+
+    account, err_account = account_ledger.resolve_account(company, request.GET.get('account'))
+    if err_account:
+        ctx['selected_error'] = 'account'   # پارامتر خراب: عددِ بی‌ربط نشان نمی‌دهیم
+
+    fy = ctx['fiscal_year']
+    party = None
+    if account is not None:
+        party, err_party = account_ledger.resolve_party(company, account, fy, request.GET.get('party'))
+        if err_party:
+            ctx['selected_error'] = ctx['selected_error'] or 'party'
+
+    # ``as_of`` فقط تاریخ معتبر میلادی می‌پذیرد؛ مقدار خراب نادیده گرفته
+    # می‌شود ولی صریحاً اعلام می‌شود (کاربر باید بداند فیلتر اعمال نشده).
+    as_of = parse_date(request.GET.get('as_of') or '') or None
+    if (request.GET.get('as_of') or '') and as_of is None:
+        ctx['selected_error'] = ctx['selected_error'] or 'as_of'
+
+    ctx['account'] = account
+    ctx['party'] = party
+    ctx['as_of'] = as_of
+    ctx['statement'] = account_ledger.account_statement(
+        company, fy, account, party=party, as_of=as_of)
+    ctx['party_options'] = (account_ledger.party_rows(company, fy, account)
+                            if account is not None else [])
+    return render(request, 'finreports/account_ledger.html', ctx)
 
 
 @login_required

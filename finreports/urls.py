@@ -8,6 +8,7 @@ app_name = 'finreports'
 urlpatterns = [
     path('', views.hub, name='hub'),
     path('trial-balance/', views.trial_balance, name='trial_balance'),
+    path('account-ledger/', views.account_ledger_view, name='account_ledger'),
     path('pnl/', views.pnl, name='pnl'),
     path('balance-sheet/', views.balance_sheet, name='balance_sheet'),
     path('stock-value/', views.stock_value, name='stock_value'),

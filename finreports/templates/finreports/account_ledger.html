@@ -1,0 +1,99 @@
+{% extends 'base.html' %}
+{% block title %}دفتر معین — AiCRM{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>دفتر معین</h1>
+  {% if company %}<p class="muted">شرکت: {{ company.name }}{% if fiscal_year %} — سال مالی {{ fiscal_year.name }} ({{ fiscal_year.start_date }} تا {{ fiscal_year.end_date }}){% endif %}</p>{% endif %}
+  <div class="report-actions">
+    <button class="btn btn-ghost" onclick="window.print()">چاپ</button>
+    <a class="btn btn-ghost" href="{% url 'finreports:trial_balance' %}{% if fiscal_year %}?fy={{ fiscal_year.pk }}{% endif %}">تراز آزمایشی</a>
+    <a class="btn btn-ghost" href="{% url 'finreports:hub' %}">گزارش‌ها</a>
+  </div>
+</div>
+{% include 'finreports/_fy_bar.html' %}
+
+<form method="get" action="" class="card gl-filter">
+  {% if request.GET.company %}<input type="hidden" name="company" value="{{ request.GET.company }}">{% endif %}
+  {% if fiscal_year %}<input type="hidden" name="fy" value="{{ fiscal_year.pk }}">{% endif %}
+  <label for="acc-select"><strong>حساب:</strong></label>
+  <select id="acc-select" name="account" onchange="this.form.submit()">
+    <option value="">— انتخاب حساب —</option>
+    {% for a in account_list %}
+    <option value="{{ a.pk }}" {% if account and a.pk == account.pk %}selected{% endif %}>{{ a.code }} — {{ a.name }}</option>
+    {% endfor %}
+  </select>
+  {% if party_options %}
+  <label for="party-select"><strong>شخص:</strong></label>
+  <select id="party-select" name="party" onchange="this.form.submit()">
+    <option value="">همهٔ اشخاص</option>
+    {% for p in party_options %}
+    <option value="{{ p.party_id }}" {% if party and p.party_id == party.pk %}selected{% endif %}>{{ p.party__name }}</option>
+    {% endfor %}
+  </select>
+  {% endif %}
+  <label for="asof"><strong>تا تاریخ:</strong></label>
+  <input type="date" id="asof" name="as_of" value="{{ as_of|date:'Y-m-d' }}">
+  <button class="btn" type="submit">نمایش</button>
+</form>
+
+{% if selected_error == 'account' %}
+<div class="card empty-note warn-note">حسابِ درخواستی پیدا نشد یا متعلق به شرکت دیگری است؛ چیزی نمایش داده نشده است.</div>
+{% elif selected_error == 'party' %}
+<div class="card empty-note warn-note">شخصِ درخواستی در گردش این حساب نیست؛ چیزی نمایش داده نشده است.</div>
+{% elif selected_error == 'as_of' %}
+<div class="card empty-note warn-note">تاریخ «تا» معتبر نیست و نادیده گرفته شد.</div>
+{% endif %}
+
+{% if not account %}
+<div class="card empty-note">یک حساب را انتخاب کنید تا گردش و ماندهٔ آن نمایش داده شود.</div>
+{% elif statement.empty %}
+<div class="card empty-note">برای این حساب در این سال مالی گردش یا مانده‌ای ثبت نشده است.</div>
+{% else %}
+<div class="card gl-summary">
+  <h2>{{ account.code }} — {{ account.name }}</h2>
+  <p class="muted">ماهیت حساب: {% if account.nature == 'debit' %}بدهکار{% else %}بستانکار{% endif %}
+    {% if party %} — شخص: {{ party.name }}{% endif %}
+    {% if as_of %} — تا {{ as_of }}{% endif %}</p>
+  <div class="gl-figures">
+    <div class="gl-box"><span>ماندهٔ اول دوره</span><strong class="num">{{ statement.opening }}</strong>
+      <em>{% if statement.opening_type == 'debtor' %}بدهکار{% elif statement.opening_type == 'creditor' %}بستانکار{% else %}صفر{% endif %}</em></div>
+    <div class="gl-box"><span>جمع بدهکار دوره</span><strong class="num">{{ statement.total_debit }}</strong></div>
+    <div class="gl-box"><span>جمع بستانکار دوره</span><strong class="num">{{ statement.total_credit }}</strong></div>
+    <div class="gl-box total"><span>ماندهٔ پایان دوره</span><strong class="num">{{ statement.closing }}</strong>
+      <em>{% if statement.closing_type == 'debtor' %}بدهکار{% elif statement.closing_type == 'creditor' %}بستانکار{% else %}صفر{% endif %}</em></div>
+  </div>
+  {% if not statement.equation_ok %}<p class="chip warn">هشدار: ماندهٔ پایانی با گردش دوره نمی‌خواند.</p>{% endif %}
+</div>
+
+<div class="card table-wrap">
+  <table class="table report-table gl-table">
+    <thead>
+      <tr><th>تاریخ</th><th>سند</th><th>شرح</th><th>شخص</th><th class="num">بدهکار</th><th class="num">بستانکار</th><th class="num">ماندهٔ بعد از قلم</th></tr>
+    </thead>
+    <tbody>
+      <tr class="opening-row"><td colspan="4"><strong>ماندهٔ اول دوره</strong></td><td colspan="2"></td>
+        <td class="num"><strong>{{ statement.opening }}</strong></td></tr>
+      {% for r in statement.rows %}
+      <tr>
+        <td>{{ r.date }}</td>
+        <td>{% if can_voucher %}<a href="{% url 'ledger:voucher_detail' pk=r.voucher.pk %}">{{ r.voucher.number|default:r.voucher.pk }}</a>{% else %}{{ r.voucher.number|default:r.voucher.pk }}{% endif %}</td>
+        <td class="desc">{{ r.line.description|default:r.voucher.description|truncatechars:60 }}</td>
+        <td>{% if r.party %}{{ r.party.name }}{% else %}—{% endif %}</td>
+        <td class="num">{{ r.debit }}</td>
+        <td class="num">{{ r.credit }}</td>
+        <td class="num {{ r.sign }}">{{ r.running }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+    <tfoot>
+      <tr class="total-row">
+        <td colspan="4"><strong>ماندهٔ پایان دوره</strong></td>
+        <td class="num"><strong>{{ statement.total_debit }}</strong></td>
+        <td class="num"><strong>{{ statement.total_credit }}</strong></td>
+        <td class="num"><strong>{{ statement.closing }}</strong></td>
+      </tr>
+    </tfoot>
+  </table>
+</div>
+{% endif %}
+{% endblock %}
