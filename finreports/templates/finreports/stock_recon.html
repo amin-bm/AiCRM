@@ -1,0 +1,168 @@
+{% extends 'base.html' %}
+{% block title %}مغایرت‌گیری انبار و دفتر{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1 class="page-title">مغایرت‌گیری ماندهٔ انبار و دفتر</h1>
+  <div class="report-actions">
+    <form method="get" class="filter-form">
+      {% if request.GET.company %}<input type="hidden" name="company" value="{{ request.GET.company }}">{% endif %}
+      <label class="muted">ردیف‌های بی‌مانده:</label>
+      <select name="empty" onchange="this.form.submit()">
+        <option value="1" {% if include_empty %}selected{% endif %}>نمایش</option>
+        <option value="0" {% if not include_empty %}selected{% endif %}>حذف</option>
+      </select>
+      <noscript><button type="submit" class="btn btn-ghost">اعمال</button></noscript>
+    </form>
+    {% if can_movements %}<a class="btn btn-ghost" href="{% url 'inventory:movements' %}">گردش کالا</a>{% endif %}
+    <a class="btn btn-ghost" href="{% url 'finreports:stock_value' %}">ارزش موجودی</a>
+    <a class="btn btn-ghost" href="{% url 'finreports:hub' %}">همهٔ گزارش‌ها</a>
+  </div>
+</div>
+
+<p class="muted page-sub">
+  ماندهٔ انبار (ارزش موجودی) در برابر ماندهٔ حساب‌های موجودی در دفتر، به تفکیک حساب.
+  اختلافی که با تراکنش‌های بی‌سند توضیح داده نشود «بی‌دلیل» است و باید دستی بررسی شود.
+  {% if not recon.money_visible %}
+  <span class="badge badge-warn">ستون‌های ریالی پنهان است — نیازمند مجوز «دیدن ارزش ریالی موجودی»</span>
+  {% endif %}
+</p>
+
+{% if recon.totals.unassigned %}
+<div class="card empty-note">
+  مقداری از موجودی به هیچ حسابِ موجودی منتسب نیست (کالاهایی که حساب دارند و تنظیمات انبار حساب پیش‌فرض ندارند).
+  تا رفع این مورد، گزارش نمی‌تواند کامل باشد.
+</div>
+{% endif %}
+{% if recon.totals.unknown_movement_types %}
+<div class="card empty-note">
+  {{ recon.totals.unknown_movement_types }} تراکنش با نوع ناشناخته شمارش شد ولی در محاسبهٔ اختلاف نماند.
+</div>
+{% endif %}
+{% if not recon.settings.default_account_configured %}
+<div class="card empty-note">
+  در تنظیمات انبارداری «حساب موجودی کالا» تعیین نشده است؛ کالاهایی که حساب اختصاصی ندارند
+  در سطل «بدون حسابِ موجودی» می‌آیند.
+</div>
+{% endif %}
+
+<div class="report-grid">
+  <div class="card report-card">
+    <h2>وضعیت</h2>
+    {% if recon.totals.balanced %}
+    <p class="kpi-value">متوازن</p>
+    <p class="muted">ماندهٔ انبار و دفتر برابر است.</p>
+    {% else %}
+    <p class="kpi-value">دارای اختلاف</p>
+    <p class="muted">
+      اختلاف کل: {% if recon.money_visible %}{{ recon.totals.gap }}{% else %}—{% endif %}
+      — از این مقدار {{ recon.totals.unposted_count }} تراکنشِ بی‌سند
+      {% if recon.money_visible %}به ارزش {{ recon.totals.unposted }}{% endif %} را توضیح می‌دهد
+      و {{ recon.totals.unexplained }} باقی می‌ماند.
+    </p>
+    {% endif %}
+  </div>
+  <div class="card report-card">
+    <h2>خلاصه</h2>
+    <table class="tbl">
+      <tbody>
+        <tr><td>ماندهٔ انبار</td><td class="num">{% if recon.money_visible %}{{ recon.totals.stock }}{% else %}—{% endif %}</td></tr>
+        <tr><td>ماندهٔ دفتر</td><td class="num">{% if recon.money_visible %}{{ recon.totals.ledger }}{% else %}—{% endif %}</td></tr>
+        <tr><td>تراکنش‌ها (کل / بی‌سند)</td><td class="num">{{ recon.totals.movements }} / {{ recon.totals.unposted_count }}</td></tr>
+        {% if recon.money_visible and recon.totals.unassigned %}
+        <tr><td>موجودیِ بی‌حساب</td><td class="num">{{ recon.totals.unassigned }}</td></tr>
+        {% endif %}
+      </tbody>
+    </table>
+    <p class="muted">روش بها: {{ recon.settings.costing_method|default:'—' }}</p>
+  </div>
+</div>
+
+<div class="card">
+  <h2>به تفکیک حساب</h2>
+  <table class="tbl">
+    <thead>
+      <tr>
+        <th>کد</th><th>حساب</th>
+        {% if recon.money_visible %}<th class="num">ماندهٔ انبار</th><th class="num">ماندهٔ دفتر</th><th class="num">اختلاف</th>{% endif %}
+        <th class="num">تراکنش</th><th class="num">بی‌سند</th>
+        {% if recon.money_visible %}<th class="num">بی‌دلیل</th>{% endif %}
+        <th>وضعیت</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in recon.accounts %}
+      <tr>
+        <td>{{ row.code|default:'—' }}</td>
+        <td>{{ row.name }}</td>
+        {% if recon.money_visible %}
+        <td class="num">{{ row.stock_value }}</td>
+        <td class="num">{{ row.ledger_balance }}</td>
+        <td class="num">{{ row.gap }}</td>
+        {% endif %}
+        <td class="num">{{ row.movements }}</td>
+        <td class="num">{{ row.unposted_count }}</td>
+        {% if recon.money_visible %}<td class="num">{{ row.unexplained }}</td>{% endif %}
+        <td>
+          {% if row.balanced %}<span class="badge">متوازن</span>
+          {% elif row.unexplained %}<span class="badge badge-warn">بررسی شود</span>
+          {% else %}<span class="badge badge-warn">سند ندارد</span>{% endif %}
+        </td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="8" class="muted">حسابِ موجودی‌ای برای این شرکت تعریف نشده است.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if recon.by_product %}
+<div class="card">
+  <h2>کالاهای دارای تراکنش بی‌سند</h2>
+  <table class="tbl">
+    <thead>
+      <tr><th>کالا</th><th class="num">ارزش موجودی</th><th class="num">اثر بی‌سند</th><th class="num">تعداد</th></tr>
+    </thead>
+    <tbody>
+      {% for p in recon.by_product %}
+      <tr>
+        <td>{{ p.name }}</td>
+        {% if recon.money_visible %}
+        <td class="num">{{ p.stock_value }}</td>
+        <td class="num">{{ p.unposted }}</td>
+        {% endif %}
+        <td class="num">{{ p.unposted_count }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+{% if recon.warehouses %}
+<div class="card">
+  <h2>به تفکیک انبار (علّت‌یابی)</h2>
+  <table class="tbl">
+    <thead>
+      <tr>
+        <th>انبار</th><th class="num">مقدار</th>
+        {% if recon.money_visible %}<th class="num">ارزش</th><th class="num">اثر بی‌سند</th>{% endif %}
+        <th class="num">تراکنش بی‌سند</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for w in recon.warehouses %}
+      <tr>
+        <td>{{ w.warehouse.name }}</td>
+        <td class="num">{{ w.qty }}</td>
+        {% if recon.money_visible %}
+        <td class="num">{{ w.value }}</td>
+        <td class="num">{{ w.unposted }}</td>
+        {% endif %}
+        <td class="num">{{ w.unposted_count }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}

@@ -9,7 +9,7 @@ from accounts.models import CompanyMember
 from companies.models import Company
 from ledger.services.access import user_can
 
-from .services import reports, stockval
+from .services import reports, stockrecon, stockval
 
 PERM_VIEW = 'report.view'
 PERM_FIN = 'report.financial'
@@ -138,3 +138,26 @@ def stock_value(request):
     ctx['sv'] = stockval.stock_value(company, warehouse=wh,
                                      show_value=ctx['show_value'])
     return render(request, 'finreports/stock_value.html', ctx)
+
+
+@login_required
+@require_GET
+def stock_recon(request):
+    """مغایرت‌گیری ماندهٔ انبار ↔ دفتر، به تفکیک حسابِ موجودی کالا.
+
+    همان دروازهٔ ``report.view``؛ ستون‌های ریالی مثل گزارش ارزش موجودی
+    مجوز ``stock.value`` می‌خواهند و اگر نباشد در سطح سرور خالی می‌شوند.
+    ``?empty=0`` ردیف‌های بی‌مانده در هر دو طرف را حذف می‌کند.
+    """
+    user = request.user
+    company, ctx = _context(request, user)
+    err = _guard(user, company, 'finreports/stock_recon.html')
+    if err:
+        return err
+    ctx['show_value'] = user_can(user, company, 'stock.value')
+    ctx['can_movements'] = user_can(user, company, 'movement.view')
+    ctx['include_empty'] = request.GET.get('empty') != '0'
+    ctx['recon'] = stockrecon.reconcile(company,
+                                       include_empty=ctx['include_empty'],
+                                       show_value=ctx['show_value'])
+    return render(request, 'finreports/stock_recon.html', ctx)
