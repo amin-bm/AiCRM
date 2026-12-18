@@ -322,6 +322,25 @@ class AccountLedgerViewTests(LedgerTestMixin, TestCase):
         r = self.client.get('/reports/')
         self.assertContains(r, '/reports/account-ledger/')
 
+    def test_trial_balance_rows_link_to_account_ledger(self):
+        """پرده‌برداری: هر ردیف تراز آزمایشی به گردشِ *همان حساب/سال* می‌رود."""
+        self._grant(['report.view'])
+        self.client.force_login(self.user)
+        r = self.client.get('/reports/trial-balance/', {'fy': self.fy.pk})
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, f"/reports/account-ledger/?account={self.bank.pk}&fy={self.fy.pk}")
+
+    def test_ledger_keeps_company_param_of_superuser(self):
+        """لینکِ تراز آزمایشی، ``?company=`` سوپریوزر را از دست نمی‌دهد."""
+        self.user.is_superuser = True
+        self.user.save()
+        self.client.force_login(self.user)
+        r = self.client.get('/reports/trial-balance/',
+                            {'fy': self.fy.pk, 'company': self.company.pk})
+        self.assertContains(
+            r, f"/reports/account-ledger/?account={self.bank.pk}&fy={self.fy.pk}"
+               f"&company={self.company.pk}")
+
 
 class AccountLedgerNoCompanyTests(TestCase):
     """کاربر بدون شرکت فعال صفحه را بدون خطا می‌بیند."""

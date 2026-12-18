@@ -11,8 +11,9 @@
    ماندهٔ پایان سال مالی قبل است.
 4. ``equation_ok`` یک کنترل واقعی است: ماندهٔ پایان دوره یک بار از جمع SQL و
    یک بار از جمع تدریجی (running balance) ساخته می‌شود و باید یکی دربیایند.
-5. علامت مانده با «ماهیت حساب» (``Account.nature``) گزارش می‌شود، پس برای
-   حساب‌های بستانکار (فروش/سرمایه) عدد منفیِ گمراه‌کننده نشان داده نمی‌شود.
+5. سمتِ مانده از **علامتِ خالص** (بدهکار − بستانکار) خوانده می‌شود، نه از
+   ``Account.nature``؛ ماهیت فقط سمتِ *معمولِ* حساب است و دخالت‌دادن آن در
+   نگاشت علامت، ماندهٔ بستانکار را «بدهکار» گزارش می‌کند.
 6. هیچ نوشتنی در دیتابیس انجام نمی‌شود.
 """
 from decimal import Decimal
@@ -135,7 +136,7 @@ def account_statement(company, fy, account, party=None, as_of=None):
     if fy is not None:
         opening = _net(_posted(company, account, before=fy.start_date, party=party))
     res['opening'] = opening
-    res['opening_type'] = _balance_type(account, opening)
+    res['opening_type'] = _side(opening)
 
     # ── ۲) قلم‌های دوره + ماندهٔ تدریجی ────────────────────────────────
     lines = _posted(company, account, fy=fy, party=party, upto=as_of)
@@ -151,7 +152,7 @@ def account_statement(company, fy, account, party=None, as_of=None):
         total_c += c
         rows.append({'line': ln, 'voucher': ln.voucher, 'date': ln.date,
                      'party': ln.party, 'debit': d, 'credit': c,
-                     'running': running, 'sign': _side(running, account)})
+                     'running': running, 'sign': _side(running)})
     res['rows'] = rows
     res['total_debit'] = total_d
     res['total_credit'] = total_c
@@ -161,13 +162,16 @@ def account_statement(company, fy, account, party=None, as_of=None):
     # ── ۳) ماندهٔ پایان دوره: SQL در برابر جمع تدریجی ─────────────────
     sql_net = _net(lines) if lines else ZERO
     res['closing'] = opening + sql_net
-    res['closing_type'] = _balance_type(account, res['closing'])
+    res['closing_type'] = _side(res['closing'])
     res['equation_ok'] = res['closing'] == opening + total_d - total_c
     return res
 
 
-def _side(value, account):
-    """سمتِ ماندهٔ لحظه‌ای (debtor/creditor/zero).
+def _side(value):
+    """سمتِ ماندهٔ لحظه‌ای (debtor/creditor/zero) از علامتِ خالص.
+
+    عمداً فقط ``value`` را می‌گیرد: ماهیت حساب نباید در نگاشت علامت دخالت
+    کند؛ حساب بستانکاری که در دوره ماندهٔ منفی بگیرد همچنان بستانکار است.
 
     علامتِ خالص (بدهکار − بستانکار) سمتِ *واقعیِ* مانده را می‌گوید: مثبت یعنی
     بدهکار و منفی یعنی بستانکار. ``account.nature`` فقط سمتِ *معمولِ* حساب را
@@ -178,7 +182,3 @@ def _side(value, account):
     if value == 0:
         return 'zero'
     return 'debtor' if value > 0 else 'creditor'
-
-
-def _balance_type(account, value):
-    return _side(value, account)

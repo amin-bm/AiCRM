@@ -22,7 +22,11 @@
       {% for r in tb.rows %}
       <tr>
         <td>{{ r.account.code }}</td>
-        <td>{{ r.account.name }}</td>
+        <td>
+          {% comment %}پرده‌برداری به دفتر معین: همان حساب + همان سال مالی، تا «چراییِ» مانده قابل بررسی باشد.{% endcomment %}
+          <a class="gl-link" href="{% url 'finreports:account_ledger' %}?account={{ r.account.pk }}{% if tb.fiscal_year %}&fy={{ tb.fiscal_year.pk }}{% endif %}{% if request.GET.company %}&company={{ request.GET.company }}{% endif %}"
+             title="گردش حساب «{{ r.account.name }}» در دفتر معین">{{ r.account.name }}</a>
+        </td>
         <td class="num">{{ r.debit }}</td>
         <td class="num">{{ r.credit }}</td>
         <td class="num">{{ r.balance }}</td>
