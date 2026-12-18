@@ -11,12 +11,14 @@
 """
 from decimal import Decimal
 
+from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.utils import timezone
 
 from ledger.models import Account, Voucher, VoucherStatus
 
-from ..models import WarehouseDoc
+from ..models import StockCount, StockMovement, WarehouseDoc
 
 ZERO = Decimal('0')
 MONEY = Decimal('0.01')
@@ -49,6 +51,28 @@ def doc_movements(doc):
     """تراکنش‌های انباریِ متصل به این سند (GenericForeignKey، فیلتر شرکتی)."""
     from .documents import doc_movements as _q
     return list(_q(doc))
+
+
+def count_movements(count):
+    """تراکنش‌های اصلاحیِ یک شمارش موجودی (انبارگردانی)."""
+    from .documents import count_movements as _q
+    return list(_q(count))
+
+
+def _link_movements(source, voucher, company):
+    """تراکنش‌های یک سند انبار را به سند حسابداری‌اش گره می‌زند.
+
+    چرا لازم است؟ «مغایرت‌گیری انبار با دفتر» (``finreports.stockrecon``) هر
+    تراکنشی را که ``voucher`` نداشته باشد «بی‌سند» می‌شمارد؛ بدون این گره، سند
+    صادرشده و نهایی هم در آن گزارش بی‌سند می‌ماند و ``unposted`` هرگز به صفر
+    نمی‌رسید. فقط تراکنش‌های گره‌نخورده دست می‌خورند (``voucher__isnull``) و
+    نوشتن روی تراکنش انبار فقط از دروازهٔ مجازش، ``link_voucher``، می‌گذرد.
+    """
+    ct = ContentType.objects.get_for_model(source)
+    return (StockMovement.objects
+            .filter(company=company, source_content_type=ct,
+                    source_object_id=str(source.pk), voucher__isnull=True)
+            .link_voucher(voucher))
 
 
 def _accounts(doc, settings, product):
@@ -117,6 +141,7 @@ def post_doc_voucher(doc, user, *, date=None, ip=None):
         voucher = finalize_voucher(voucher, user, ip=ip)
         doc.voucher = voucher
         doc.save(update_fields=['voucher'])
+        _link_movements(doc, voucher, doc.company)
     return voucher
 
 
@@ -131,6 +156,79 @@ def reverse_doc_voucher(doc, user, *, date=None, ip=None):
         return None
     new = reverse_voucher(voucher, user, date=date or voucher.date,
                           description=f'بازگشت سند {voucher.number} — ابطال {doc}', ip=ip)
+    # تراکنش‌های برگشتی (که خودِ ابطال ساخته) هم به سندِ برگشت گره می‌خورند
+    # تا در مغایرت‌گیری «بی‌سند» نمانند.
+    _link_movements(doc, new, doc.company)
     doc.voucher = None
     doc.save(update_fields=['voucher'])
     return new
+
+
+# ── انبارگردانی (شمارش موجودی) ──────────────────────────────────────
+
+def _count_accounts(company, settings, product):
+    """حساب‌های سند تعدیل موجودی: ``(موجودی کالا، بهای تمام‌شده)``.
+
+    برای تعدیل، حساب اختصاصی نمی‌سازیم؛ اضافه/کسری انبار مستقیم روی «بهای
+    تمام‌شدهٔ کالای فروش‌رفته» می‌نشیند تا ماندهٔ موجودی همیشه برابر جمع
+    تراکنش‌ها بماند و مغایرت‌گیری انبار/دفتر نشکند.
+    """
+    inventory = _account(company, product.inventory_account
+                         or settings.inventory_account,
+                         CODE_INVENTORY, 'موجودی کالا')
+    cogs = _account(company, product.cogs_account or settings.cogs_account,
+                    CODE_COGS, 'بهای تمام‌شدهٔ کالای فروش‌رفته')
+    return inventory, cogs
+
+
+def post_count_voucher(count, user, *, date=None, ip=None):
+    """سند FINAL تعدیل موجودی بابت انبارگردانی.
+
+    اضافهٔ موجودی → بدهکار: موجودی کالا / بستانکار: بهای تمام‌شده
+    کسری موجودی   → بدهکار: بهای تمام‌شده / بستانکار: موجودی کالا
+
+    اگر خالص صفر باشد (جمع ریالی اضافه = جمع ریالی کسری) سندی صادر نمی‌شود،
+    و با ``auto_voucher=False`` هم هیچ سدی ساخته نمی‌شود.
+    """
+    from .stock import get_settings, is_inbound, _active_fy
+    from ledger.services.vouchers import create_voucher, finalize_voucher
+
+    settings = get_settings(count.company)
+    if not getattr(settings, 'auto_voucher', True):
+        return None
+    if count.voucher_id is not None:
+        return None
+    movements = count_movements(count)
+    if not movements:
+        return None
+
+    balances = {}
+    for mv in movements:
+        amount = _money(mv.value)
+        if amount <= 0:
+            continue
+        inventory, cogs = _count_accounts(count.company, settings, mv.product)
+        sign = amount if is_inbound(mv.movement_type) else -amount
+        balances[inventory] = balances.get(inventory, ZERO) + sign
+        balances[cogs] = balances.get(cogs, ZERO) - sign
+
+    lines = ([{'account': acc, 'debit': val, 'credit': ZERO}
+              for acc, val in balances.items() if val > 0] +
+             [{'account': acc, 'debit': ZERO, 'credit': -val}
+              for acc, val in balances.items() if val < 0])
+    if not lines:
+        return None
+
+    date = date or count.date or timezone.localdate()
+    with transaction.atomic():
+        fy = _active_fy(count.company, date)
+        voucher = create_voucher(
+            count.company, user, fiscal_year=fy, date=date,
+            voucher_type=Voucher.Type.GENERAL,
+            description=f'{count} — تعدیل موجودی',
+            lines=lines, ip=ip)
+        voucher = finalize_voucher(voucher, user, ip=ip)
+        count.voucher = voucher
+        count.save(update_fields=['voucher'])
+        _link_movements(count, voucher, count.company)
+    return voucher

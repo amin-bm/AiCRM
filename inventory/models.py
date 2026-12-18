@@ -40,6 +40,18 @@ class StockMovementQuerySet(models.QuerySet):
         raise StockImmutableError(
             'تراکنش انبار غیرقابل حذف است؛ اصلاح فقط با تراکنش adjust انجام می‌شود.')
 
+    def link_voucher(self, voucher):
+        """تنها به‌روزرسانی مجاز تراکنش: گره‌زدن به سند حسابداری.
+
+        از قید غیرقابل‌ویرایش‌بودن مستثنی است چون هیچ‌یک از حقایق انبار
+        (``qty``/``unit_cost``/``value``/``date``) را تغییر نمی‌دهد؛ فقط
+        ستون ``voucher`` را پر می‌کند — یعنی «این تراکنش کدام سندِ دفتر را
+        تغذیه کرد». یک‌طرفه است و برگشت‌پذیر نیست: تراکنشی که سند دارد،
+        سندش را از دست نمی‌دهد. بقیهٔ راه‌ها (``update``/``delete``) همچنان
+        بسته‌اند؛ ``link_voucher`` تنها دروازهٔ نوشتن روی تراکنش انبار است.
+        """
+        return super().update(voucher=voucher)
+
 
 class Unit(models.Model):
     """واحد سنجش کالا (عدد، کیلوگرم، …) به‌ازای هر شرکت."""
@@ -513,6 +525,10 @@ class StockCount(models.Model):
     approved_at = models.DateTimeField('زمان تأیید', null=True, blank=True)
     created_at = models.DateTimeField('تاریخ ایجاد', auto_now_add=True)
     updated_at = models.DateTimeField('آخرین ویرایش', auto_now=True)
+
+    voucher = models.ForeignKey(
+        'ledger.Voucher', on_delete=models.SET_NULL, null=True, blank=True,
+        verbose_name='سند حسابداری', related_name='+')
 
     class Meta:
         verbose_name = 'شمارش موجودی'

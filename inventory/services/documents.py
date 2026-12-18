@@ -394,6 +394,8 @@ def apply_count(count, user, *, date=None, note=''):
                                   'updated_at'])
     log_event(count.company, user, 'inventory.count_apply', count,
               new={'adjustments': len(diffs)})
+    from .posting import post_count_voucher
+    post_count_voucher(count, user, date=date)
     return diffs
 
 
