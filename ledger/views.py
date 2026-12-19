@@ -21,6 +21,10 @@ from companies.models import Company
 
 from .models import Account, FiscalYear, Voucher
 from .services.access import user_can
+from .services.fiscal import (
+    close_fiscal_year, create_fiscal_year, open_with_carryforward,
+    reopen_fiscal_year,
+)
 from .services.vouchers import (
     create_voucher, delete_voucher, finalize_voucher, reverse_voucher,
     update_voucher,
@@ -30,6 +34,10 @@ PERM_VIEW = 'voucher.view'
 PERM_CREATE = 'voucher.create'
 PERM_EDIT = 'voucher.edit'
 PERM_DELETE = 'voucher.delete'
+PERM_FISCAL_VIEW = 'fiscal.view'
+PERM_FISCAL_CREATE = 'fiscal.create'
+PERM_PERIOD_CLOSE = 'period.close'
+PERM_PERIOD_REOPEN = 'period.reopen'
 PAGE_SIZE = 50
 
 
@@ -237,8 +245,8 @@ def voucher_create(request):
     raw = (request.POST.get('date') or '').strip()
     if raw:
         try:
-            date_val = date_cls.fromisoformat(raw)
-        except ValueError:
+            date_val = _fy_date(raw, 'date')
+        except ValidationError:
             errors.append('تاریخ سند معتبر نیست.')
     vtype = request.POST.get('voucher_type') or Voucher.Type.GENERAL
     if vtype not in dict(Voucher.Type.choices):
@@ -279,8 +287,8 @@ def voucher_update(request, pk):
     date_val = None
     if raw:
         try:
-            date_val = date_cls.fromisoformat(raw)
-        except ValueError:
+            date_val = _fy_date(raw, 'date')
+        except ValidationError:
             errors.append('تاریخ سند معتبر نیست.')
     description = (request.POST.get('description') or '').strip()
     lines, line_errors = _parse_lines(request, company)
@@ -400,3 +408,164 @@ def voucher_delete(request, pk):
     else:
         messages.success(request, 'سند پیش‌نویس حذف شد.')
     return redirect('ledger:voucher_list')
+
+
+# ------------------------------------------------------------------ سال مالی
+
+
+def _fiscal_company(request, user):
+    """شرکت فعلی + گیت ``fiscal.view`` (وگرنه ۴۰۳)."""
+    company = _resolve_company(request, user)
+    if company is None or not user_can(user, company, PERM_FISCAL_VIEW):
+        raise PermissionDenied
+    return company
+
+
+def _fiscal_rows(company):
+    """هر سال مالی + تعداد اسنادش (برای نمایش در فهرست)."""
+    rows = []
+    for fy in (FiscalYear.objects.filter(company=company)
+               .select_related('closed_by').order_by('-start_date')):
+        rows.append({
+            'fy': fy,
+            'voucher_count': fy.vouchers.count(),
+            'draft_count': fy.vouchers.filter(status=Voucher.Status.DRAFT).count(),
+        })
+    return rows
+
+
+def _fiscal_ctx(request, user, company):
+    return {
+        'company': company,
+        'rows': _fiscal_rows(company),
+        'can_create': user_can(user, company, PERM_FISCAL_CREATE),
+        'can_close': user_can(user, company, PERM_PERIOD_CLOSE),
+        'can_reopen': user_can(user, company, PERM_PERIOD_REOPEN),
+        'has_closed_fy': FiscalYear.objects.filter(company=company, is_closed=True).exists(),
+    }
+
+
+def _fy_date(raw, field):
+    """رشتهٔ ``YYYY-MM-DD`` را به ``datetime.date`` تبدیل می‌کند.
+
+    عمداً از ``date.fromisoformat`` استفاده نمی‌کنیم: بعضی محیط‌ها (شیمال‌های
+    تاریخ/جلیلی یا پچ‌های stdlib) آن را طوری جایگزین می‌کنند که حتی مقدار معتبر
+    ``2027-03-21`` هم ValueError بدهد. تجزیهٔ صریح، قطعی و مستقل از محیط است.
+    """
+    raw = (raw or '').strip()
+    parts = raw.split('-')
+    if len(parts) != 3:
+        raise ValidationError({field: 'تاریخ نامعتبر است؛ قالب ``YYYY-MM-DD``.'})
+    try:
+        year, month, day = (int(part.strip()) for part in parts)
+        return date_cls(year, month, day)
+    except (TypeError, ValueError) as _e:
+        raise ValidationError({field: 'تاریخ نامعتبر است؛ قالب ``YYYY-MM-DD``.'})
+
+
+@login_required
+@require_GET
+def fiscal_year_list(request):
+    """فهرست سال‌های مالی + وضعیت دوره (باز/بسته)."""
+    user = request.user
+    company = _fiscal_company(request, user)
+    return render(request, 'ledger/fiscal_year_list.html', _fiscal_ctx(request, user, company))
+
+
+@login_required
+def fiscal_year_create(request):
+    """فرم/ثبت سال مالی جدید. سال جدید خودش «باز» است.
+
+    برای گرفتن موجودی افتتاحیه از فرم «گشایش با انتقال مانده» استفاده کنید.
+    """
+    user = request.user
+    company = _fiscal_company(request, user)
+    if not user_can(user, company, PERM_FISCAL_CREATE):
+        raise PermissionDenied
+    post = request.POST
+    form = {
+        'form_name': post.get('name') or '',
+        'form_start': post.get('start_date') or '',
+        'form_end': post.get('end_date') or '',
+        'form_activate': post.get('activate') == 'on',
+    }
+    if post:
+        name = form['form_name'].strip()
+        try:
+            start = _fy_date(form['form_start'], 'start_date')
+            end = _fy_date(form['form_end'], 'end_date')
+            if not name:
+                raise ValidationError({'name': 'نام سال مالی را وارد کنید.'})
+            fy = create_fiscal_year(company, user, name, start, end,
+                                    activate=form['form_activate'], ip=_ip(request))
+        except ValidationError as exc:
+            messages.error(request, ' '.join(_service_errors(exc)))
+        else:
+            messages.success(request, f'سال مالی «{fy.name}» ساخته شد.')
+            return redirect('ledger:fiscal_year_list')
+    ctx = _fiscal_ctx(request, user, company)
+    ctx.update(form)
+    ctx['is_carryforward'] = False
+    return render(request, 'ledger/fiscal_year_form.html', ctx)
+
+
+@login_required
+@require_POST
+def fiscal_year_open_new(request):
+    """گشایش سال مالی جدید با سند افتتاحیه (انتقال ماندهٔ حساب‌های دائمی).
+
+    سال قبلی باید بسته شده باشد؛ در غیر این‌صورت سرویس ``ValidationError``
+    می‌دهد و پیام خطا روی همان فهرست نمایش داده می‌شود.
+    """
+    user = request.user
+    company = _fiscal_company(request, user)
+    if not user_can(user, company, PERM_FISCAL_CREATE):
+        raise PermissionDenied
+    try:
+        start = _fy_date(request.POST.get('start_date'), 'start_date')
+        end = _fy_date(request.POST.get('end_date'), 'end_date')
+        name = (request.POST.get('name') or '').strip()
+        if not name:
+            raise ValidationError({'name': 'نام سال مالی را وارد کنید.'})
+        fy = open_with_carryforward(company, user, name, start, end, ip=_ip(request))
+    except ValidationError as exc:
+        messages.error(request, ' '.join(_service_errors(exc)))
+        return redirect('ledger:fiscal_year_list')
+    messages.success(request, f'سال مالی «{fy.name}» با سند افتتاحیه گشایش خورد.')
+    return redirect('ledger:fiscal_year_list')
+
+
+@login_required
+@require_POST
+def fiscal_year_close(request, pk):
+    """بستن دورهٔ مالی (سند اختتامیه با مجوز ``period.close`` صادر می‌شود)."""
+    user = request.user
+    company = _fiscal_company(request, user)
+    fy = get_object_or_404(FiscalYear, pk=pk, company=company)
+    if not user_can(user, company, PERM_PERIOD_CLOSE):
+        raise PermissionDenied
+    try:
+        fy = close_fiscal_year(company, user, fy, ip=_ip(request))
+    except ValidationError as exc:
+        messages.error(request, ' '.join(_service_errors(exc)))
+    else:
+        messages.success(request, f'دورهٔ مالی «{fy.name}» بسته شد و سند اختتامیه صادر شد.')
+    return redirect('ledger:fiscal_year_list')
+
+
+@login_required
+@require_POST
+def fiscal_year_reopen(request, pk):
+    """بازکردن دورهٔ مالی؛ فقط با مجوز ``period.reopen``."""
+    user = request.user
+    company = _fiscal_company(request, user)
+    fy = get_object_or_404(FiscalYear, pk=pk, company=company)
+    if not user_can(user, company, PERM_PERIOD_REOPEN):
+        raise PermissionDenied
+    try:
+        fy = reopen_fiscal_year(company, user, fy, ip=_ip(request))
+    except ValidationError as exc:
+        messages.error(request, ' '.join(_service_errors(exc)))
+    else:
+        messages.success(request, f'دورهٔ مالی «{fy.name}» باز شد.')
+    return redirect('ledger:fiscal_year_list')

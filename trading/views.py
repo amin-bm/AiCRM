@@ -121,10 +121,15 @@ def _date(raw, label='تاریخ'):
     raw = (raw or '').strip()
     if not raw:
         return None
-    try:
-        return datetime.date.fromisoformat(raw)
-    except ValueError:
-        raise ValidationError({label: 'تاریخ معتبر نیست (YYYY-MM-DD).'})
+    # تجزیهٔ صریح به‌جای ``date.fromisoformat`` (در بعضی محیط‌ها پچ/شیمال شده
+    # و حتی مقدار معتبر را هم رد می‌کند).
+    parts = raw.split('-')
+    if len(parts) == 3:
+        try:
+            return datetime.date(*(int(part.strip()) for part in parts))
+        except (TypeError, ValueError):
+            pass
+    raise ValidationError({label: 'تاریخ معتبر نیست (YYYY-MM-DD).'})
 
 
 def _parse_lines(request):

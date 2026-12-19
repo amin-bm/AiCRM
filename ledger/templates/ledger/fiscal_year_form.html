@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+{% block title %}سال مالی جدید — AiCRM{% endblock %}
+{% block content %}
+<style>
+  .fyf{max-width:520px;background:#fff;border:1px solid #e6e8ee;border-radius:10px;padding:16px}
+  .fyf label{display:block;font-size:14px;margin:10px 0 4px}
+  .fyf input[type=text]{width:100%;padding:7px 9px;border:1px solid #d8dce3;border-radius:8px;font:inherit}
+  .fyf .fyf-actions{display:flex;gap:8px;margin-top:14px}
+</style>
+
+<h1>سال مالی جدید</h1>
+<p class="fy-note">سال مالی تازه «باز» است. برای انتقال موجودی افتتاحیه از سال قبل، از فهرست سال‌ها گزینهٔ «گشایش با انتقال مانده» را بزنید.</p>
+
+<form class="fyf" method="post">
+  {% csrf_token %}
+  <label for="fy-name">نام سال مالی</label>
+  <input type="text" id="fy-name" name="name" value="{{ form_name }}" required>
+
+  <label for="fy-start">تاریخ شروع (میلادی)</label>
+  <input type="text" id="fy-start" name="start_date" value="{{ form_start }}" dir="ltr" placeholder="2026-03-21" required>
+
+  <label for="fy-end">تاریخ پایان (میلادی)</label>
+  <input type="text" id="fy-end" name="end_date" value="{{ form_end }}" dir="ltr" placeholder="2027-03-20" required>
+
+  <label><input type="checkbox" name="activate" {% if form_activate %}checked{% endif %}> سال مالی فعال (سایر سال‌ها غیرفعال می‌شوند)</label>
+
+  <div class="fyf-actions">
+    <button class="btn btn-primary" type="submit">ذخیره</button>
+    <a class="btn btn-ghost" href="{% url 'ledger:fiscal_year_list' %}">انصراف</a>
+  </div>
+</form>
+{% endblock %}

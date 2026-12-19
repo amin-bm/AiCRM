@@ -1,0 +1,85 @@
+{% extends 'base.html' %}
+{% load ui_tags %}
+{% block title %}سال‌های مالی — AiCRM{% endblock %}
+{% block content %}
+<style>
+  .fy-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+  .fy-table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e6e8ee;border-radius:10px;overflow:hidden}
+  .fy-table th,.fy-table td{padding:8px 10px;border-bottom:1px solid #eef0f4;text-align:right;font-size:14px}
+  .fy-table th{background:#f7f8fb;font-weight:600}
+  .fy-badge{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px}
+  .fy-badge-open{background:#e8f6ee;color:#12693c}
+  .fy-badge-closed{background:#fdecec;color:#96201f}
+  .fy-badge-active{background:#eaf1fd;color:#1c4c96}
+  .fy-note{color:#8a90a0;font-size:12px}
+  .fy-cf{display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:#fff;border:1px solid #e6e8ee;border-radius:10px;padding:10px;margin-bottom:12px}
+  .fy-cf input{padding:6px 8px;border:1px solid #d8dce3;border-radius:8px;font:inherit}
+  .fy-inline{display:inline}
+</style>
+
+<h1>سال‌های مالی</h1>
+<p class="fy-note">بستن دوره، سند اختتامیه صادر می‌کند و ماندهٔ حساب‌های موقت را به «سود و زیان انباشته» منتقل می‌کند. اسناد نهایی هرگز حذف نمی‌شوند.</p>
+
+<div class="fy-toolbar">
+  {% if can_create %}<a class="btn" href="{% url 'ledger:fiscal_year_create' %}">＋ سال مالی جدید</a>{% endif %}
+</div>
+
+{% if can_create and has_closed_fy %}
+<form class="fy-cf" method="post" action="{% url 'ledger:fiscal_year_open_new' %}">
+  {% csrf_token %}
+  <strong>گشایش سال جدید با انتقال مانده</strong>
+  <input type="text" name="name" placeholder="نام سال مالی" required>
+  <input type="text" name="start_date" placeholder="1405-03-21" dir="ltr" required>
+  <input type="text" name="end_date" placeholder="1406-03-20" dir="ltr" required>
+  <button class="btn btn-primary" type="submit">گشایش با سند افتتاحیه</button>
+  <span class="fy-note">فقط وقتی ممکن است که آخرین دوره بسته شده باشد.</span>
+</form>
+{% endif %}
+
+<table class="fy-table">
+  <thead>
+    <tr><th>سال مالی</th><th>از</th><th>تا</th><th>وضعیت</th><th>اسناد</th><th>عملیات</th></tr>
+  </thead>
+  <tbody>
+  {% for row in rows %}
+    <tr>
+      <td>{{ row.fy.name }}</td>
+      <td>{% jalali_short row.fy.start_date %}</td>
+      <td>{% jalali_short row.fy.end_date %}</td>
+      <td>
+        {% if row.fy.is_closed %}
+          <span class="fy-badge fy-badge-closed">بسته</span>
+        {% elif row.fy.is_active %}
+          <span class="fy-badge fy-badge-active">فعال</span>
+        {% else %}
+          <span class="fy-badge fy-badge-open">باز</span>
+        {% endif %}
+      </td>
+      <td>
+        {{ row.voucher_count }}
+        {% if row.draft_count %}<span class="fy-note">({{ row.draft_count }} پیش‌نویس)</span>{% endif %}
+      </td>
+      <td>
+        {% if row.fy.is_closed and row.fy.closed_by %}
+          <span class="fy-note">بوسیلهٔ {{ row.fy.closed_by.get_full_name|default:row.fy.closed_by.username }} در {% jalali_short row.fy.closed_at %}</span>
+        {% endif %}
+        {% if can_close and not row.fy.is_closed %}
+          <form class="fy-inline" method="post" action="{% url 'ledger:fiscal_year_close' row.fy.pk %}">
+            {% csrf_token %}
+            <button class="btn btn-sm" type="submit" onclick="return confirm('دورهٔ «{{ row.fy.name }}» بسته شود؟ سند اختتامیه صادر می‌شود.')">بستن دوره</button>
+          </form>
+        {% endif %}
+        {% if can_reopen and row.fy.is_closed %}
+          <form class="fy-inline" method="post" action="{% url 'ledger:fiscal_year_reopen' row.fy.pk %}">
+            {% csrf_token %}
+            <button class="btn btn-sm btn-ghost" type="submit" onclick="return confirm('دورهٔ «{{ row.fy.name }}» باز شود؟')">بازکردن دوره</button>
+          </form>
+        {% endif %}
+      </td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="6">هنوز سال مالی‌ای ثبت نشده است.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}
