@@ -3,6 +3,7 @@
 from django.urls import path
 
 from . import views
+from . import views_cheques
 from . import views_treasury
 
 app_name = 'ledger'
@@ -28,4 +29,13 @@ urlpatterns = [
     path('treasury/new/', views_treasury.treasury_create, name='treasury_create'),
     path('treasury/<int:pk>/', views_treasury.treasury_detail, name='treasury_detail'),
     path('treasury/<int:pk>/cancel/', views_treasury.treasury_cancel, name='treasury_cancel'),
+
+    # چک (دریافتنی/پرداختنی): صدور، وصول/پاس، برگشت، ابطال + سررسید
+    path('cheques/', views_cheques.cheque_list, name='cheque_list'),
+    path('cheques/new/', views_cheques.cheque_create, name='cheque_create'),
+    path('cheques/maturity/', views_cheques.cheque_maturity, name='cheque_maturity'),
+    path('cheques/<int:pk>/', views_cheques.cheque_detail, name='cheque_detail'),
+    path('cheques/<int:pk>/settle/', views_cheques.cheque_settle, name='cheque_settle'),
+    path('cheques/<int:pk>/bounce/', views_cheques.cheque_bounce, name='cheque_bounce'),
+    path('cheques/<int:pk>/cancel/', views_cheques.cheque_cancel, name='cheque_cancel'),
 ]

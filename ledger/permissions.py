@@ -20,6 +20,7 @@ MODULES = [
     'role',         # نقش‌ها و دسترسی اعضا
     'setting',      # تنظیمات شرکت
     'treasury',     # دریافت و پرداخت (صندوق/بانک)
+    'cheque',       # چک‌ها (دریافتنی/پرداختنی)
     'purchase',     # فاکتورهای خرید
     'sales',        # فاکتورهای فروش
 ]
@@ -48,8 +49,9 @@ def has_accounting_access(user, company):
     if member is not None and member.is_manager:
         return True
     perms = perms_of(user, company)
-    return any(p.startswith(('voucher.', 'party.', 'treasury.', 'purchase.',
-                             'sales.', 'report.', 'account.', 'fiscal.'))
+    return any(p.startswith(('voucher.', 'party.', 'treasury.', 'cheque.',
+                             'purchase.', 'sales.', 'report.', 'account.',
+                             'fiscal.'))
                for p in perms)
 
 MODULE_LABELS = {
@@ -63,6 +65,7 @@ MODULE_LABELS = {
     'role': 'نقش‌ها و دسترسی‌ها',
     'setting': 'تنظیمات',
     'treasury': 'دریافت و پرداخت',
+    'cheque': 'چک‌ها',
     'purchase': 'فاکتورهای خرید',
     'sales': 'فاکتورهای فروش',
 }
@@ -151,7 +154,7 @@ SYSTEM_ROLES = [
     ('حسابدار', _accountant_permissions(), 'ثبت و ویرایش سند؛ بدون دسترسی به گزارش‌های حساس و تاریخچه.'),
     ('کاربر فروش', ['sales.*', 'party.view', 'voucher.view', 'report.view', 'dashboard.view'], 'مشاهدهٔ فروش و صدور سند فروش.'),
     ('کاربر خرید', ['purchase.*', 'party.view', 'voucher.view', 'report.view', 'dashboard.view'], 'مشاهدهٔ خرید و صدور سند خرید.'),
-    ('خزانه‌دار', ['treasury.*', 'voucher.view', 'voucher.create', 'party.view', 'report.view', 'dashboard.view'], 'دریافت/پرداخت و چک و بانک.'),
+    ('خزانه‌دار', ['treasury.*', 'cheque.*', 'voucher.view', 'voucher.create', 'party.view', 'report.view', 'dashboard.view'], 'دریافت/پرداخت و چک و بانک.'),
     ('بیننده', [f'{m}.view' for m in MODULES], 'فقط مشاهدهٔ داده‌ها.'),
 ]
 

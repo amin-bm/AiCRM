@@ -15,7 +15,7 @@ from django.core.management.base import BaseCommand, CommandError
 from companies.models import Company
 
 from ...chart import seed_chart
-from ...models import LedgerSetting, PartyRole
+from ...models import Account, LedgerSetting, PartyRole
 from ...permissions import seed_system_roles
 
 
@@ -47,6 +47,7 @@ class Command(BaseCommand):
         had_accounts = company.accounts.exists()
         chart_created, _ = seed_chart(company) if not had_accounts else (0, 'exists')
         self._seed_party_roles()
+        self._ensure_cheque_accounts(company)
         self._seed_settings(company)
 
         self.stdout.write(self.style.SUCCESS(
@@ -62,12 +63,31 @@ class Command(BaseCommand):
                            ('other', 'سایر')]:
             PartyRole.objects.get_or_create(code=code, defaults={'name': name})
 
+    def _ensure_cheque_accounts(self, company):
+        """حساب‌های اسناد چک (۱۲۰۲ دریافتنی / ۲۱۰۴ پرداختنی) را تضمین می‌کند.
+
+        برای شرکت‌هایی که چارتشان پیش از اضافه‌شدن این کدها ساخته شده،
+        ``seed_chart`` دوباره اجرا نمی‌شود؛ این متد آن‌ها را جبران می‌کند.
+        """
+        specs = [
+            ('11', '1202', 'اسناد دریافتنی (چک‌های در جریان وصول)',
+             Account.Type.ASSET, Account.Nature.DEBIT),
+            ('21', '2104', 'اسناد پرداختنی (چک‌های در جریان پرداخت)',
+             Account.Type.LIABILITY, Account.Nature.CREDIT),
+        ]
+        for parent_code, code, name, atype, nature in specs:
+            if company.accounts.filter(code=code).exists():
+                continue
+            parent = company.accounts.filter(code=parent_code).first()
+            company.accounts.create(code=code, name=name, type=atype, nature=nature, parent=parent)
+
     def _seed_settings(self, company):
         setting, _ = LedgerSetting.objects.get_or_create(company=company)
         updates = {}
         by_code = {a.code: a for a in company.accounts.all()}
         mapping = {
             'ar_account': '1201', 'ap_account': '2101',
+            'cheques_receiving_account': '1202', 'cheques_payable_account': '2104',
             'sales_account': '4101', 'purchase_account': '1203',
             'cogs_account': '5101', 'inventory_account': '1203',
             'vat_output_account': '2103', 'vat_input_account': '1204',

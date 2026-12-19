@@ -9,12 +9,14 @@ from .models import (
     Account,
     AccountRole,
     AuditLog,
+    Cheque,
     CostCenter,
     FiscalYear,
     LedgerSetting,
     MemberAccess,
     Party,
     PartyRole,
+    Payment,
     Voucher,
     VoucherLine,
 )
@@ -133,3 +135,34 @@ class AuditLogAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+class _TreasuryChequeAdminMixin:
+    """فقط مشاهده — صدور/تسویه/ابطال اسناد از سرویس انجام می‌شود."""
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(Payment)
+class PaymentAdmin(_TreasuryChequeAdminMixin, admin.ModelAdmin):
+    list_display = ('number', 'direction', 'date', 'party', 'cash_account',
+                    'amount', 'method', 'status', 'company')
+    list_filter = ('direction', 'status', 'company')
+    search_fields = ('number', 'description')
+    date_hierarchy = 'date'
+
+
+@admin.register(Cheque)
+class ChequeAdmin(_TreasuryChequeAdminMixin, admin.ModelAdmin):
+    list_display = ('number', 'direction', 'cheque_no', 'party', 'amount',
+                    'issue_date', 'due_date', 'status', 'company')
+    list_filter = ('direction', 'status', 'company')
+    search_fields = ('cheque_no', 'bank_name', 'party__name')
+    date_hierarchy = 'issue_date'

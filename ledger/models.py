@@ -422,6 +422,12 @@ class LedgerSetting(models.Model):
     closing_account = models.ForeignKey(
         Account, verbose_name='حساب سود و زیان انتخاب‌شده (اختتامیه)',
         on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    cheques_receiving_account = models.ForeignKey(
+        Account, verbose_name='حساب اسناد دریافتنی (چک‌های در جریان وصول)',
+        on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    cheques_payable_account = models.ForeignKey(
+        Account, verbose_name='حساب اسناد پرداختنی (چک‌های در جریان پرداخت)',
+        on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
 
     class Meta:
         verbose_name = 'تنظیمات حسابداری'
@@ -560,6 +566,72 @@ class Payment(models.Model):
         kind = self.get_direction_display()
         who = self.party.name if self.party_id else ''
         return f'{kind} {self.amount:,} — {who} {self.date}'
+
+
+class Cheque(models.Model):
+    """چک (دریافتنی/پرداختنی) — چرخهٔ عمر: صدور ← وصول/پاس یا برگشت.
+
+    هر مرحله سند حسابداری اتمی می‌سازد (الگو: ``services/payments.py``):
+    - صدور دریافتی: بد‌هکار «اسناد دریافتنی» / بله‌کار حساب شخص
+    - وصول: بد‌هکار بانک / بله‌کار «اسناد دریافتنی»
+    - برگشت دریافتی: بد‌هکار حساب شخص (احای طلب) / بله‌کار «اسناد دریافتنی»
+    - صدور پرداختی: بد‌هکار حساب شخص / بله‌کار «اسناد پرداختنی»
+    - پاس‌شدن: بد‌هکار «اسناد پرداختنی» / بله‌کار بانک
+    - برگشت پرداختی: بد‌هکار «اسناد پرداختنی» / بله‌کار حساب شخص (احای بدهی)
+    - ابطال (فقط در جریان): سند برعکسِ سند صدور
+    """
+
+    class Direction(models.TextChoices):
+        RECEIVE = 'receive', 'دریافتی'
+        PAY = 'pay', 'پرداختی'
+
+    class Status(models.TextChoices):
+        PENDING = 'pending', 'در جریان'
+        COLLECTED = 'collected', 'وصول‌شده'
+        PAID = 'paid', 'پاس‌شده'
+        BOUNCED = 'bounced', 'برگشتی'
+        CANCELLED = 'cancelled', 'ابطال‌شده'
+
+    company = models.ForeignKey(
+        'companies.Company', verbose_name='شرکت',
+        on_delete=models.PROTECT, related_name='cheques')
+    direction = models.CharField('جهت', max_length=10, choices=Direction.choices, db_index=True)
+    number = models.PositiveIntegerField('شمارهٔ سیستمی', null=True, blank=True, unique=True)
+    party = models.ForeignKey(Party, verbose_name='شخص', on_delete=models.PROTECT,
+                              related_name='cheques')
+    cheque_no = models.CharField('شمارهٔ چک', max_length=40)
+    bank_name = models.CharField('بانک', max_length=80, blank=True)
+    amount = models.DecimalField('مبلغ', max_digits=20, decimal_places=0)
+    issue_date = models.DateField('تاریخ صدور')
+    due_date = models.DateField('سررسید')
+    status = models.CharField('وضعیت', max_length=10, choices=Status.choices,
+                              default=Status.PENDING, db_index=True)
+    cash_account = models.ForeignKey(Account, verbose_name='حساب اسناد چک',
+                                     on_delete=models.PROTECT, related_name='+')
+    voucher = models.OneToOneField(Voucher, verbose_name='سند صدور', on_delete=models.PROTECT,
+                                   null=True, blank=True, related_name='cheque')
+    settle_voucher = models.ForeignKey(Voucher, verbose_name='سند تسویه/برگشت',
+                                       on_delete=models.PROTECT, null=True, blank=True,
+                                       related_name='cheque_settlements')
+    description = models.TextField('توضیحات', blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, verbose_name='ایجادکننده',
+                                   on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name='cheques_created')
+    created_at = models.DateTimeField('تاریخ ایجاد', auto_now_add=True)
+    updated_at = models.DateTimeField('تاریخ بروزرسانی', auto_now=True)
+
+    class Meta:
+        verbose_name = 'چک'
+        verbose_name_plural = 'چک‌ها'
+        ordering = ['-due_date', '-id']
+        indexes = [
+            models.Index(fields=['company', 'status']),
+            models.Index(fields=['company', 'due_date']),
+        ]
+
+    def __str__(self):
+        return (f'چک {self.get_direction_display()} {self.amount:,} — '
+                f'{self.party.name} سررسید {self.due_date}')
 
 
 def now():

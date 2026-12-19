@@ -1,0 +1,155 @@
+{% extends 'base.html' %}
+{% load ui_tags %}
+{% block title %}چک #{{ cheque.number }} — AiCRM{% endblock %}
+{% block content %}
+<style>
+  .tr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:16px}
+  .tr-card{background:#fff;border:1px solid #e6e8ee;border-radius:12px;padding:14px}
+  .tr-card h3{font-size:13px;color:#8a90a0;margin-bottom:6px;font-weight:600}
+  .tr-card .val{font-size:18px;font-weight:700}
+  .num{text-align:left;direction:ltr;font-variant-numeric:tabular-nums}
+  .badge{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px}
+  .badge-receive{background:#dff5e3;color:#1d7a35}
+  .badge-pay{background:#eaf1fd;color:#1c4c96}
+  .badge-pending{background:#fff3d6;color:#8a6d1a}
+  .badge-done{background:#dff5e3;color:#1d7a35}
+  .badge-bounced{background:#ffe9d6;color:#9a5b1d}
+  .badge-cancelled{background:#fde3e3;color:#a12626}
+  .led-table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e6e8ee;border-radius:10px;overflow:hidden}
+  .led-table th,.led-table td{padding:8px 10px;border-bottom:1px solid #eef0f4;text-align:right;font-size:14px}
+  .led-table th{background:#f6f7fa;color:#5b6472;font-weight:600}
+  .led-table tr:last-child td{border-bottom:none}
+  .cheque-actions{display:flex;flex-wrap:wrap;gap:14px;margin:14px 0}
+  .cheque-actions form{background:#fff;border:1px solid #e6e8ee;border-radius:10px;padding:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+  .cheque-actions .row{display:flex;flex-direction:column;gap:4px}
+  .cheque-actions label{font-size:12px;font-weight:600;color:#5b6472}
+  .cheque-actions input,.cheque-actions select{padding:6px 8px;border:1px solid #d8dce3;border-radius:8px;font:inherit}
+  .cheque-actions h4{font-size:13px;margin-bottom:6px;color:#3c4351}
+</style>
+
+<div class="page-head">
+  <h1>
+    چک {% if cheque.direction == 'receive' %}دریافتی{% else %}پرداختی{% endif %}
+    <span class="num" style="font-size:15px">#{{ cheque.number }}</span>
+  </h1>
+  <p class="muted">
+    شرکت: {{ company.name }} —
+    <span class="badge badge-{{ cheque.direction }}">{{ cheque.get_direction_display }}</span>
+    <span class="badge
+      {% if cheque.status == 'cancelled' %}badge-cancelled
+      {% elif cheque.status == 'bounced' %}badge-bounced
+      {% elif cheque.status == 'pending' %}badge-pending
+      {% else %}badge-done{% endif %}">{{ cheque.get_status_display }}</span>
+  </p>
+  <div style="display:flex;gap:8px">
+    <a class="btn btn-ghost" href="{% url 'ledger:cheque_list' %}{% if request.GET.company %}?company={{ request.GET.company }}{% endif %}">→ بازگشت به فهرست</a>
+    {% if cheque.voucher %}<a class="btn btn-ghost" href="{% url 'ledger:voucher_detail' cheque.voucher_id %}{% if request.GET.company %}?company={{ request.GET.company }}{% endif %}">مشاهدهٔ سند صدور</a>{% endif %}
+  </div>
+</div>
+
+<div class="tr-grid">
+  <div class="tr-card"><h3>شمارهٔ چک</h3><div class="val num">{{ cheque.cheque_no }}</div></div>
+  <div class="tr-card"><h3>مبلغ</h3><div class="val num">{{ cheque.amount }} ریال</div></div>
+  <div class="tr-card"><h3>شخص</h3><div class="val">{{ cheque.party.name }}</div></div>
+  <div class="tr-card"><h3>بانک</h3><div class="val">{{ cheque.bank_name|default:"—" }}</div></div>
+  <div class="tr-card"><h3>تاریخ صدور</h3><div class="val num">{% jalali_short cheque.issue_date %}</div></div>
+  <div class="tr-card"><h3>سررسید</h3><div class="val num">{% jalali_short cheque.due_date %}</div></div>
+  <div class="tr-card"><h3>حساب اسناد چک</h3><div class="val">{{ cheque.cash_account.code }} — {{ cheque.cash_account.name }}</div></div>
+</div>
+
+{% if cheque.description %}
+<p class="muted" style="background:#fff;border:1px solid #e6e8ee;border-radius:10px;padding:10px 14px">{{ cheque.description }}</p>
+{% endif %}
+
+{% if can_act and cheque.status == 'pending' %}
+<div class="cheque-actions">
+  <form method="post" action="{% url 'ledger:cheque_settle' cheque.pk %}"
+        onsubmit="return confirm('عملیات تسویه ثبت شود؟ سند نهایی صادر می‌شود.');">
+    {% csrf_token %}
+    {% if request.GET.company %}<input type="hidden" name="company" value="{{ request.GET.company }}">{% endif %}
+    <div class="row">
+      <h4>{% if cheque.direction == 'receive' %}وصول چک{% else %}پاس‌شدن چک{% endif %}</h4>
+      <label for="settle_date">تاریخ</label>
+      <input type="date" id="settle_date" name="date" required>
+    </div>
+    <div class="row">
+      <label for="settle_account">حساب {% if cheque.direction == 'receive' %}بانک/صندوق{% else %}بانک/صندوق{% endif %}</label>
+      <select id="settle_account" name="cash_account" required>
+        {% for a in cash_accounts %}<option value="{{ a.pk }}">{{ a.code }} — {{ a.name }}</option>{% endfor %}
+      </select>
+    </div>
+    <button class="btn" type="submit">ثبت {{ cheque.get_direction_display }} تسویه</button>
+  </form>
+
+  <form method="post" action="{% url 'ledger:cheque_bounce' cheque.pk %}"
+        onsubmit="return confirm('چک برگشتی ثبت شود؟ سند برعکسِ تسویه صادر می‌شود.');">
+    {% csrf_token %}
+    {% if request.GET.company %}<input type="hidden" name="company" value="{{ request.GET.company }}">{% endif %}
+    <div class="row">
+      <h4>برگشت زدن چک</h4>
+      <label for="bounce_date">تاریخ</label>
+      <input type="date" id="bounce_date" name="date" required>
+    </div>
+    <div class="row">
+      <label for="bounce_note">یادداشت (اختیاری)</label>
+      <input type="text" id="bounce_note" name="note" placeholder="مثلاً: به دلیل کسر موجودی">
+    </div>
+    <button class="btn btn-danger" type="submit">ثبت برگشت</button>
+  </form>
+
+  <form method="post" action="{% url 'ledger:cheque_cancel' cheque.pk %}"
+        onsubmit="return confirm('این چک ابطال شود؟ سند برعکس صادر می‌شود.');">
+    {% csrf_token %}
+    {% if request.GET.company %}<input type="hidden" name="company" value="{{ request.GET.company }}">{% endif %}
+    <div class="row">
+      <h4>ابطال چک</h4>
+      <span class="tr-hint">فقط وقتی مجاز است که هنوز سند تسویه‌ای نخورده باشد.</span>
+    </div>
+    <button class="btn btn-danger" type="submit">ابطال</button>
+  </form>
+</div>
+{% elif can_act and cheque.status == 'bounced' %}
+<p class="tr-hint" style="background:#fff;border:1px solid #e6e8ee;border-radius:10px;padding:10px 14px">
+  این چک برگشتی است؛ طلب/بدهی دوباره به حساب شخص احیا شده و چک دیگر در جریانِ تسویه نیست.
+</p>
+{% endif %}
+
+<h3 style="font-size:15px;margin:14px 0 8px">سطربندی سند صدور</h3>
+<table class="led-table">
+  <thead><tr><th>حساب</th><th>بدهکار</th><th>بستانکار</th><th>شخص</th></tr></thead>
+  <tbody>
+  {% for l in lines %}
+    <tr>
+      <td>{{ l.account.code }} — {{ l.account.name }}</td>
+      <td class="num">{{ l.debit }}</td>
+      <td class="num">{{ l.credit }}</td>
+      <td>{{ l.party.name|default:"—" }}</td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="4">سندی برای این چک یافت نشد.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+{% if cheque.settle_voucher %}
+<h3 style="font-size:15px;margin:14px 0 8px">سطربندی سند تسویه/برگشت</h3>
+<table class="led-table">
+  <thead><tr><th>حساب</th><th>بدهکار</th><th>بستانکار</th><th>شخص</th></tr></thead>
+  <tbody>
+  {% for l in settle_lines %}
+    <tr>
+      <td>{{ l.account.code }} — {{ l.account.name }}</td>
+      <td class="num">{{ l.debit }}</td>
+      <td class="num">{{ l.credit }}</td>
+      <td>{{ l.party.name|default:"—" }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+<p class="muted" style="margin-top:12px;font-size:12px">
+  ثبت‌کننده: {% if cheque.created_by %}{{ cheque.created_by.get_full_name|default:cheque.created_by.username }}{% else %}—{% endif %} —
+  آخرین بروزرسانی: {{ cheque.updated_at|date:"Y/m/d H:i" }}
+</p>
+{% endblock %}

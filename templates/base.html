@@ -38,7 +38,7 @@
 {% endif %}
 {% can_do 'voucher.view' as can_ledger %}
 {% if can_ledger %}
-<a class="nav-pill {% if request.path|slice:':7' == '/ledger' and request.path != '/ledger/fiscal/' and request.path|slice:':16' != '/ledger/treasury' %}active{% endif %}" href="{% url 'ledger:voucher_list' %}"><span>اسناد حسابداری</span></a>
+<a class="nav-pill {% if request.path|slice:':7' == '/ledger' and request.path != '/ledger/fiscal/' and request.path|slice:':16' != '/ledger/treasury' and request.path|slice:':9' != '/ledger/ch' %}active{% endif %}" href="{% url 'ledger:voucher_list' %}"><span>اسناد حسابداری</span></a>
 {% endif %}
 {% can_do 'fiscal.view' as can_fiscal %}
 {% if can_fiscal %}
@@ -47,6 +47,10 @@
 {% can_do 'treasury.view' as can_treasury %}
 {% if can_treasury %}
 <a class="nav-pill {% if request.path|slice:':16' == '/ledger/treasury' %}active{% endif %}" href="{% url 'ledger:treasury_list' %}"><span>خزانه</span></a>
+{% endif %}
+{% can_do 'cheque.view' as can_cheques %}
+{% if can_cheques %}
+<a class="nav-pill {% if request.path|slice:':9' == '/ledger/ch' %}active{% endif %}" href="{% url 'ledger:cheque_list' %}"><span>چک‌ها</span></a>
 {% endif %}
 
       {% can_do 'purchase.view' as can_purchase %}

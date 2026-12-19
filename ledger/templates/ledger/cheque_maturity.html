@@ -1,0 +1,73 @@
+{% extends 'base.html' %}
+{% load ui_tags %}
+{% block title %}سررسید چک‌ها — AiCRM{% endblock %}
+{% block content %}
+<style>
+  .tr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:16px}
+  .tr-card{background:#fff;border:1px solid #e6e8ee;border-radius:12px;padding:14px}
+  .tr-card h3{font-size:13px;color:#8a90a0;margin-bottom:6px;font-weight:600}
+  .tr-card .val{font-size:18px;font-weight:700}
+  .num{text-align:left;direction:ltr;font-variant-numeric:tabular-nums}
+  .led-table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e6e8ee;border-radius:10px;overflow:hidden}
+  .led-table th,.led-table td{padding:8px 10px;border-bottom:1px solid #eef0f4;text-align:right;font-size:14px}
+  .led-table th{background:#f6f7fa;color:#5b6472;font-weight:600}
+  .led-table tr:last-child td{border-bottom:none}
+</style>
+
+<div class="page-head">
+  <h1>سررسید چک‌ها</h1>
+  <p class="muted">
+    شرکت: {{ company.name }} — تاریخ مرجع: {% jalali_short today %} —
+    {% if days %}<a href="?days={{ days|add:"-7" }}{% if request.GET.company %}&company={{ request.GET.company }}{% endif %}">۷ روز قبل</a> ·{% endif %}
+    {% if days < 30 %}<a href="?days={{ days|add:"7" }}{% if request.GET.company %}&company={{ request.GET.company }}{% endif %}">۷ روز بعد</a>{% endif %}
+    · پنجرهٔ پیش‌رو: {{ days }} روز
+  </p>
+</div>
+
+<div class="tr-grid">
+  <div class="tr-card"><h3>دریافتنیِ سررسید گذشته (وصولنشده)</h3><div class="val num">{{ report.overdue_receive }} ریال</div><div class="muted">{{ report.overdue_receive_count }} چک</div></div>
+  <div class="tr-card"><h3>پرداختنیِ سررسید گذشته (پاس‌نشده)</h3><div class="val num">{{ report.overdue_pay }} ریال</div><div class="muted">{{ report.overdue_pay_count }} چک</div></div>
+  <div class="tr-card"><h3>دریافتنیِ {{ days }} روز پیش‌رو</h3><div class="val num">{{ report.due_soon_receive }} ریال</div><div class="muted">{{ report.due_soon_receive_count }} چک</div></div>
+  <div class="tr-card"><h3>پرداختنیِ {{ days }} روز پیش‌رو</h3><div class="val num">{{ report.due_soon_pay }} ریال</div><div class="muted">{{ report.due_soon_pay_count }} چک</div></div>
+</div>
+
+<h3 style="font-size:15px;margin:14px 0 8px">چک‌های سررسیدگذشته</h3>
+<table class="led-table">
+  <thead><tr><th>چک</th><th>جهت</th><th>شخص</th><th>سررسید</th><th>مبلغ</th></tr></thead>
+  <tbody>
+  {% for c in report.overdue %}
+    <tr>
+      <td><a href="{% url 'ledger:cheque_detail' c.pk %}">{{ c.cheque_no }}</a></td>
+      <td>{{ c.get_direction_display }}</td>
+      <td>{{ c.party.name|default:"—" }}</td>
+      <td class="num">{% jalali_short c.due_date %}</td>
+      <td class="num">{{ c.amount }} ریال</td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="5">چک معوقی نیست. ✓</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<h3 style="font-size:15px;margin:14px 0 8px">سررسید {{ days }} روز پیش‌رو</h3>
+<table class="led-table">
+  <thead><tr><th>چک</th><th>جهت</th><th>شخص</th><th>سررسید</th><th>مبلغ</th></tr></thead>
+  <tbody>
+  {% for c in report.due_soon %}
+    <tr>
+      <td><a href="{% url 'ledger:cheque_detail' c.pk %}">{{ c.cheque_no }}</a></td>
+      <td>{{ c.get_direction_display }}</td>
+      <td>{{ c.party.name|default:"—" }}</td>
+      <td class="num">{% jalali_short c.due_date %}</td>
+      <td class="num">{{ c.amount }} ریال</td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="5">در این پنجره چیزی نیست.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<p class="muted" style="margin-top:12px;font-size:12px">
+  <a href="{% url 'ledger:cheque_list' %}{% if request.GET.company %}?company={{ request.GET.company }}{% endif %}">→ بازگشت به فهرست چک‌ها</a>
+</p>
+{% endblock %}
