@@ -3,6 +3,7 @@
 from django.urls import path
 
 from . import views
+from . import views_treasury
 
 app_name = 'ledger'
 
@@ -21,4 +22,10 @@ urlpatterns = [
     path('fiscal/carryforward/', views.fiscal_year_open_new, name='fiscal_year_open_new'),
     path('fiscal/<int:pk>/close/', views.fiscal_year_close, name='fiscal_year_close'),
     path('fiscal/<int:pk>/reopen/', views.fiscal_year_reopen, name='fiscal_year_reopen'),
+
+    # خزانه: دریافت/پرداخت
+    path('treasury/', views_treasury.treasury_list, name='treasury_list'),
+    path('treasury/new/', views_treasury.treasury_create, name='treasury_create'),
+    path('treasury/<int:pk>/', views_treasury.treasury_detail, name='treasury_detail'),
+    path('treasury/<int:pk>/cancel/', views_treasury.treasury_cancel, name='treasury_cancel'),
 ]

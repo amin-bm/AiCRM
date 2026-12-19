@@ -1,0 +1,79 @@
+{% extends 'base.html' %}
+{% load ui_tags %}
+{% block title %}خزانه #{{ payment.number }} — AiCRM{% endblock %}
+{% block content %}
+<style>
+  .tr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:16px}
+  .tr-card{background:#fff;border:1px solid #e6e8ee;border-radius:12px;padding:14px}
+  .tr-card h3{font-size:13px;color:#8a90a0;margin-bottom:6px;font-weight:600}
+  .tr-card .val{font-size:18px;font-weight:700}
+  .num{text-align:left;direction:ltr;font-variant-numeric:tabular-nums}
+  .badge{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px}
+  .badge-draft{background:#fff3d6;color:#8a6d1a}
+  .badge-final{background:#dff5e3;color:#1d7a35}
+  .badge-cancel{background:#fde3e3;color:#a12626}
+  .badge-receive{background:#dff5e3;color:#1d7a35}
+  .badge-pay{background:#ffe9d6;color:#9a5b1d}
+  .led-table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e6e8ee;border-radius:10px;overflow:hidden}
+  .led-table th,.led-table td{padding:8px 10px;border-bottom:1px solid #eef0f4;text-align:right;font-size:14px}
+  .led-table th{background:#f6f7fa;color:#5b6472;font-weight:600}
+  .led-table tr:last-child td{border-bottom:none}
+</style>
+
+<div class="page-head">
+  <h1>
+    {% if payment.direction == 'receive' %}دریافت{% else %}پرداخت{% endif %}
+    <span class="num" style="font-size:15px">#{{ payment.number }}</span>
+  </h1>
+  <p class="muted">
+    شرکت: {{ company.name }} —
+    <span class="badge badge-{{ payment.direction }}">{{ payment.get_direction_display }}</span>
+    <span class="badge badge-{{ payment.status }}">{{ payment.get_status_display }}</span>
+  </p>
+  <div style="display:flex;gap:8px">
+    <a class="btn btn-ghost" href="{% url 'ledger:treasury_list' %}{% if request.GET.company %}?company={{ request.GET.company }}{% endif %}">→ بازگشت به فهرست</a>
+    {% if payment.voucher %}<a class="btn btn-ghost" href="{% url 'ledger:voucher_detail' payment.voucher_id %}{% if request.GET.company %}?company={{ request.GET.company }}{% endif %}">مشاهدهٔ سند</a>{% endif %}
+    {% if can_cancel %}
+    <form method="post" action="{% url 'ledger:treasury_cancel' payment.pk %}" onsubmit="return confirm('این دریافت/پرداخت ابطال شود؟ سند برعکس صادر می‌شود.');">
+      {% csrf_token %}
+      <button class="btn btn-danger" type="submit">ابطال</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="tr-grid">
+  <div class="tr-card"><h3>مبلغ</h3><div class="val num">{{ payment.amount }} ریال</div></div>
+  <div class="tr-card"><h3>تاریخ</h3><div class="val num">{{ payment.date|date:"Y/m/d" }}</div></div>
+  <div class="tr-card"><h3>نحوه</h3><div class="val">{{ payment.get_method_display }}</div></div>
+  <div class="tr-card"><h3>شخص</h3><div class="val">{{ payment.party.name|default:"—" }}</div></div>
+  <div class="tr-card"><h3>حساب نقد/بانک</h3><div class="val">{% if payment.cash_account %}{{ payment.cash_account.code }} — {{ payment.cash_account.name }}{% else %}—{% endif %}</div></div>
+  <div class="tr-card"><h3>حساب طرف‌حساب</h3><div class="val">{% if payment.counterpart_account %}{{ payment.counterpart_account.code }} — {{ payment.counterpart_account.name }}{% else %}—{% endif %}</div></div>
+</div>
+
+{% if payment.description %}
+<p class="muted" style="background:#fff;border:1px solid #e6e8ee;border-radius:10px;padding:10px 14px">{{ payment.description }}</p>
+{% endif %}
+
+<h3 style="font-size:15px;margin:14px 0 8px">سطربندی سند</h3>
+<table class="led-table">
+  <thead><tr><th>حساب</th><th>بدهکار</th><th>بستانکار</th><th>شخص</th></tr></thead>
+  <tbody>
+  {% for l in lines %}
+    <tr>
+      <td>{{ l.account.code }} — {{ l.account.name }}</td>
+      <td class="num">{{ l.debit }}</td>
+      <td class="num">{{ l.credit }}</td>
+      <td>{{ l.party.name|default:"—" }}</td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="4">سندی برای این ردیف یافت نشد.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<p class="muted" style="margin-top:12px;font-size:12px">
+  ثبت‌کننده: {% if payment.created_by %}{{ payment.created_by.get_full_name|default:payment.created_by.username }}{% else %}—{% endif %} —
+  آخرین بروزرسانی: {{ payment.updated_at|date:"Y/m/d H:i" }}
+</p>
+{% endblock %}

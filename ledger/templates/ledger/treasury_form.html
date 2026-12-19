@@ -1,0 +1,76 @@
+{% extends 'base.html' %}
+{% block title %}دریافت/پرداخت جدید — خزانه — AiCRM{% endblock %}
+{% block content %}
+<style>
+  .tr-form{max-width:640px;background:#fff;border:1px solid #e6e8ee;border-radius:12px;padding:20px}
+  .tr-row{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
+  .tr-row label{font-size:13px;font-weight:600;color:#3c4351}
+  .tr-row select,.tr-row input,.tr-row textarea{padding:8px 10px;border:1px solid #d8dce3;border-radius:8px;font:inherit}
+  .tr-hint{font-size:12px;color:#8a90a0}
+  .tr-dir{display:flex;gap:10px}
+  .tr-dir label{flex:1;display:flex;align-items:center;gap:6px;border:1px solid #d8dce3;border-radius:8px;padding:10px;cursor:pointer;font-weight:600}
+</style>
+
+<div class="page-head">
+  <h1>ثبت دریافت/پرداخت</h1>
+  <p class="muted">شرکت: {{ company.name }} — سند نهایی رسید/پرداخت صادر می‌شود؛ سال مالی فعال باید دورهٔ باز داشته باشد.</p>
+</div>
+
+<form method="post" class="tr-form">
+  {% csrf_token %}
+  {% if request.GET.company %}<input type="hidden" name="company" value="{{ request.GET.company }}">{% endif %}
+  <div class="tr-row">
+    <label>جهت</label>
+    <div class="tr-dir">
+      {% for v,l in direction_choices %}
+      <label><input type="radio" name="direction" value="{{ v }}" {% if form.direction == v %}checked{% endif %}>{{ l }}</label>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="tr-row">
+    <label for="amount">مبلغ (ریال)</label>
+    <input type="text" id="amount" name="amount" value="{{ form.amount }}" inputmode="numeric" required>
+  </div>
+  <div class="tr-row">
+    <label for="date">تاریخ</label>
+    <input type="date" id="date" name="date" value="{{ form.date }}" required>
+    <span class="tr-hint">باید داخل سال مالی فعال و در دورهٔ باز باشد.</span>
+  </div>
+  <div class="tr-row">
+    <label for="method">نحوه</label>
+    <select id="method" name="method">
+      {% for v,l in method_choices %}<option value="{{ v }}" {% if form.method == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="tr-row">
+    <label for="cash_account">حساب نقد/بانک</label>
+    <select id="cash_account" name="cash_account">
+      <option value="">انتخاب خودکار (بر اساس نحوه)</option>
+      {% for a in cash_accounts %}<option value="{{ a.pk }}" {% if form.cash_account == a.pk|stringformat:"s" %}selected{% endif %}>{{ a.code }} — {{ a.name }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="tr-row">
+    <label for="party">شخص (مشتری/فروشنده/…)</label>
+    <select id="party" name="party">
+      <option value="">— بدون شخص —</option>
+      {% for pt in parties %}<option value="{{ pt.pk }}" {% if form.party == pt.pk|stringformat:"s" %}selected{% endif %}>{{ pt.name }}</option>{% endfor %}
+    </select>
+    <span class="tr-hint">اگر شخص انتخاب نشود، حساب پیش‌فرضِ شخص یا «حساب طرف‌حساب» باید مشخص باشد.</span>
+  </div>
+  <div class="tr-row">
+    <label for="counterpart_account">حساب طرف‌حساب</label>
+    <select id="counterpart_account" name="counterpart_account">
+      <option value="">— حساب پیش‌فرض شخص —</option>
+      {% for a in counterpart_accounts %}<option value="{{ a.pk }}" {% if form.counterpart_account == a.pk|stringformat:"s" %}selected{% endif %}>{{ a.code }} — {{ a.name }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="tr-row">
+    <label for="description">شرح</label>
+    <textarea id="description" name="description" rows="2">{{ form.description }}</textarea>
+  </div>
+  <div style="display:flex;gap:8px">
+    <button class="btn" type="submit">ثبت (سند نهایی)</button>
+    <a class="btn btn-ghost" href="{% url 'ledger:treasury_list' %}{% if request.GET.company %}?company={{ request.GET.company }}{% endif %}">انصراف</a>
+  </div>
+</form>
+{% endblock %}

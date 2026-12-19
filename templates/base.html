@@ -38,11 +38,15 @@
 {% endif %}
 {% can_do 'voucher.view' as can_ledger %}
 {% if can_ledger %}
-<a class="nav-pill {% if request.path|slice:':7' == '/ledger' and request.path != '/ledger/fiscal/' %}active{% endif %}" href="{% url 'ledger:voucher_list' %}"><span>اسناد حسابداری</span></a>
+<a class="nav-pill {% if request.path|slice:':7' == '/ledger' and request.path != '/ledger/fiscal/' and request.path|slice:':16' != '/ledger/treasury' %}active{% endif %}" href="{% url 'ledger:voucher_list' %}"><span>اسناد حسابداری</span></a>
 {% endif %}
 {% can_do 'fiscal.view' as can_fiscal %}
 {% if can_fiscal %}
 <a class="nav-pill {% if request.path|slice:':14' == '/ledger/fiscal' %}active{% endif %}" href="{% url 'ledger:fiscal_year_list' %}"><span>سال مالی</span></a>
+{% endif %}
+{% can_do 'treasury.view' as can_treasury %}
+{% if can_treasury %}
+<a class="nav-pill {% if request.path|slice:':16' == '/ledger/treasury' %}active{% endif %}" href="{% url 'ledger:treasury_list' %}"><span>خزانه</span></a>
 {% endif %}
 
       {% can_do 'purchase.view' as can_purchase %}
