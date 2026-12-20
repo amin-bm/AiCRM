@@ -207,6 +207,22 @@ def cash_bank_view(request):
     ctx['account_list'] = cashbank.cash_accounts(company)
     ctx['cash'] = cashbank.cash_statement(company, start=start, end=end,
                                           account=account)
+
+    if xlsx.wants(request):
+        # گیتِ دسترسی *قبل* از هر بررسیِ فیلتر: کسی که ``report.view`` ندارد
+        # نباید با کد ۴۰۰ بفهمد که فیلتر صفحه خراب است.
+        xlsx.ensure(user, company)
+        if ctx['selected_error']:
+            return xlsx.refuse('فیلتر صفحه معتبر نیست؛ اول خطاهای بالای صفحه را رفع کنید.')
+        if not ctx['cash']['dates_ok']:
+            # بازهٔ *وارونه* ``selected_error`` نمی‌سازد (صفحه هم خالی می‌شود)،
+            # پس اینجا جداگانه بررسی می‌شود؛ وگرنه فایلِ صفر‌ردیفی ساخته می‌شد.
+            return xlsx.refuse('بازهٔ تاریخ نامعتبر است؛ «از» باید پیش از «تا» باشد.')
+        base = 'cash-bank'
+        if account is not None:
+            base = f'cash-bank-{getattr(account, "code", account.pk)}'
+        return xlsx.export(request, user, company, 'گردش صندوق و بانک',
+                           xlsx.cash_bank_sheets(ctx), base)
     return render(request, 'finreports/cash_bank.html', ctx)
 
 

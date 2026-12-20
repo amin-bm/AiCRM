@@ -32,7 +32,7 @@ from openpyxl.utils import get_column_letter
 # ``SIDE_LABELS`` را از همان سرویس می‌خوانیم، نه از جدولِ تکراری: اگر این
 # فایل جدولِ خودش را می‌ساخت، روزی که برچسبی عوض می‌شد صفحه و فایلِ اکسل
 # یکی می‌شدند و یکی نمی‌ماند (کاربر همان فایل را به مدیر مالی می‌دهد).
-from . import partyledger
+from . import partyledger, cashbank
 
 CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 PERM_EXPORT = 'report.export'
@@ -59,6 +59,29 @@ def sheet_title(name):
     """نامِ بی‌خطرِ برگه: ≤۳۱ کاراکتر، بدون ``[]:*?/\\`` و بدون تکراریِ تهی."""
     out = ''.join(c for c in str(name) if c not in _FORBIDDEN).strip()
     return (out or 'گزارش')[:31]
+
+
+def _unique_title(name, used):
+    """نامِ *یکتایِ* برگه: ``sheet_title`` به‌تنهایی کافی نیست.
+
+    ``sheet_title`` کاراکترهای ممنوع را برمی‌دارد و طول را به ۳۱ می‌رساند،
+    ولی «یکتا» نیست؛ و دو برگه با یک نام فایل را در اکسل می‌شکند (پیام
+    «فایل نیاز به تعمیر دارد»). این اتفاق تصادفی نیست: گزارشی که *به‌ازای
+    هر حساب* یک برگه می‌سازد (نقد و بانک) دو حساب هم‌نام — یا دو نامی که
+    بعد از برشِ ۳۱ کاراکتری به یک رشته می‌رسند — نام یکسان می‌گیرد. پس
+    پسوند ``-2``، ``-3`` افزوده می‌شود و خودِ پسوند هم داخل سقف می‌ماند.
+
+    ``used`` از بیرون می‌آید تا هر *فایل* شمارشِ خودش را داشته باشد.
+    """
+    base = sheet_title(name)
+    out = base
+    n = 2
+    while out in used:
+        suffix = f'-{n}'
+        out = base[:31 - len(suffix)] + suffix
+        n += 1
+    used.add(out)
+    return out
 
 
 def _num(value):
@@ -153,9 +176,10 @@ def build(sheets, company=None, title='', notes=()):
     """
     wb = Workbook()
     stamp = timezone.localtime().strftime('%Y-%m-%d %H:%M')
+    used = set()
     for i, spec in enumerate(sheets):
         ws = wb.active if i == 0 else wb.create_sheet()
-        ws.title = sheet_title(spec.get('name') or title)
+        ws.title = _unique_title(spec.get('name') or title, used)
         ws.sheet_view.rightToLeft = True          # جهت راست‌به‌چپِ شیت
         headers = [_text(h) for h in spec.get('headers') or []]
         money = set(spec.get('money') or [])
@@ -562,5 +586,109 @@ def party_ledger_sheets(ctx):
             'info': [f'شخص: {party.name}',
                      f'{st.get("count") or 0} قلم',
                      f'ماندهٔ پایان دوره: {st.get("closing")} ({label(st.get("closing_type"))})'],
+        })
+    return sheets
+
+
+def cash_bank_sheets(ctx):
+    """«گردش صندوق و بانک» از کانتکستِ *همان* صفحه.
+
+    برگهٔ اول یک جدول *تختِ* ماندهٔ همهٔ حساب‌های نقد/بانک است و برگه‌های
+    بعد گردشِ همان حساب. سه تصمیمی که در دفتر معین و ماندهٔ اشخاص گرفته
+    شد اینجا هم تکرار شده‌اند:
+
+    1. **شمارهٔ سند متن است نه عدد** (``1-100`` و صفرهای پیشرو باید بمانند).
+    2. **ماندهٔ اول دوره در ``summary`` است نه ``rows``** تا AutoFilter آن
+       را یک «قلم» نشمارد.
+    3. **کسری و بریده‌شدنِ قلم‌ها در ``notes`` می‌آیند** نه در جدول؛ جمعِ
+       فایل باید با صفحه یکی باشد و اگر نیست توضیح داشته باشد.
+
+    نامِ برگه از *کد* حساب ساخته می‌شود، نه فقط نامش: نام‌ها می‌توانند
+    تکرار شوند و تکرارِ نامِ برگه فایل اکسل را می‌شکند (``build`` برای همین
+    ``_unique_title`` دارد، ولی نامِ متمایز از کد خواندنی‌تر است).
+    """
+    cash = ctx.get('cash') or {}
+    fy = ctx.get('fiscal_year')
+    start = ctx.get('start')
+    end = ctx.get('end')
+    picked = ctx.get('account')
+
+    def label(value):
+        return cashbank.SIDE_LABELS.get(value, 'صفر')
+
+    info = []
+    if fy is not None:
+        info.append(f'سال مالی: {fy.name} ({fy.start_date} تا {fy.end_date})')
+    else:
+        info.append('سال مالی: انتخاب نشده — گردش همهٔ دوره‌هاست.')
+    if start or end:
+        info.append(f'از تاریخ: {start or "آغاز"} — تا تاریخ: {end or "پایان"}')
+    if picked is not None:
+        info.append(f'حساب: {getattr(picked, "code", "")} — {getattr(picked, "name", "")}')
+
+    notes = []
+    blocks = cash.get('blocks') or []
+    if not blocks:
+        notes.append('در این بازه گردش یا مانده‌ای برای حساب‌های نقد و بانک ثبت نشده است.')
+    if not cash.get('equation_ok', True):
+        notes.append('هشدار: جمع ماندهٔ پایان با گردش دوره نمی‌خواند.')
+    overdrawn = cash.get('overdrawn') or []
+    if overdrawn:
+        names = '، '.join(
+            f'{getattr(b["account"], "code", "")} {getattr(b["account"], "name", "")}'
+            for b in overdrawn)
+        notes.append(f'هشدار: ماندهٔ پایان این حساب(-هایی) منفی (کسری) است — {names}')
+
+    rows = []
+    for b in blocks:
+        acct = b['account']
+        rows.append([
+            f'{getattr(acct, "code", "")} — {getattr(acct, "name", "")}'.strip(' —'),
+            b.get('opening'), b.get('total_in'), b.get('total_out'),
+            b.get('closing'), label(b.get('closing_side')),
+            'کسری' if b.get('overdrawn') else '—',
+        ])
+    totals = [['جمع', cash.get('total_opening'), cash.get('total_in'),
+               cash.get('total_out'), cash.get('total_closing'), '', '']]
+
+    sheets = [{'name': 'نقد و بانک',
+               'headers': ['حساب', 'ماندهٔ اول دوره', 'ورود دوره', 'خروج دوره',
+                           'ماندهٔ پایان دوره', 'نوع مانده', 'وضعیت'],
+               'rows': rows, 'money': (1, 2, 3, 4), 'totals': totals,
+               'notes': notes, 'info': info}]
+
+    for b in blocks:
+        acct = b['account']
+        srows = []
+        for r in b.get('rows') or []:
+            voucher = r.get('voucher')
+            line = r.get('line')
+            srows.append([
+                r.get('date'),
+                _text(getattr(voucher, 'number', None) or (voucher.pk if voucher else '')),
+                getattr(line, 'description', '') or getattr(voucher, 'description', ''),
+                getattr(r.get('party'), 'name', '') or '—',
+                r.get('in'), r.get('out'), r.get('running'), label(r.get('side')),
+            ])
+        bnotes = []
+        if b.get('truncated'):
+            shown = len(b.get('rows') or [])
+            bnotes.append(f'هشدار: تعداد قلم‌ها زیاد است؛ فقط {shown} قلم اول آمده '
+                          'و ماندهٔ پایان دوره کامل است.')
+        if not b.get('equation_ok', True):
+            bnotes.append('هشدار: ماندهٔ پایانی با گردش دوره نمی‌خواند.')
+        sheets.append({
+            'name': f'{getattr(acct, "code", "")} {getattr(acct, "name", "")}'.strip(),
+            'headers': ['تاریخ', 'سند', 'شرح', 'شخص', 'ورود', 'خروج',
+                        'ماندهٔ بعد از قلم', 'نوع مانده'],
+            'rows': srows, 'money': (4, 5, 6),
+            'summary': [['ماندهٔ اول دوره', '', '', '', '', '',
+                         b.get('opening'), label(b.get('opening_side'))]],
+            'totals': [['ماندهٔ پایان دوره', '', '', '', b.get('total_in'),
+                        b.get('total_out'), b.get('closing'),
+                        label(b.get('closing_side'))]],
+            'notes': bnotes,
+            'info': [f'{getattr(acct, "code", "")} — {getattr(acct, "name", "")}'.strip(' —'),
+                     f'{b.get("count") or 0} قلم'],
         })
     return sheets

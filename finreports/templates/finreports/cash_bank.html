@@ -7,6 +7,7 @@
   {% if company %}<p class="muted">شرکت: {{ company.name }}{% if fiscal_year %} — سال مالی {{ fiscal_year.name }} ({{ fiscal_year.start_date }} تا {{ fiscal_year.end_date }}){% endif %}</p>{% endif %}
   <div class="report-actions">
     <button class="btn btn-ghost" onclick="window.print()">چاپ</button>
+    {% if can_export and not selected_error %}<a class="btn btn-ghost" href="{% href 'finreports:cash_bank' export='xlsx' %}">خروجی Excel</a>{% endif %}
     <a class="btn btn-ghost" href="{% href 'finreports:account_ledger' fy=fiscal_year.pk %}">دفتر معین</a>
     <a class="btn btn-ghost" href="{% href 'finreports:journal' fy=fiscal_year.pk %}">روزنامهٔ کل</a>
     <a class="btn btn-ghost" href="{% url 'finreports:hub' %}">گزارش‌ها</a>
@@ -24,7 +25,7 @@
   <label for="cb-account"><strong>حساب:</strong></label>
   <select id="cb-account" name="account">
     <option value="">همهٔ حساب‌های نقد و بانک</option>
-    {% for a in accounts %}
+    {% for a in account_list %}
     <option value="{{ a.pk }}" {% if account and a.pk == account.pk %}selected{% endif %}>{{ a.code }} — {{ a.name }}</option>
     {% endfor %}
   </select>
@@ -38,7 +39,7 @@
 {% endif %}
 
 {% if not cash.dates_ok or selected_error %}
-{% elif not accounts %}
+{% elif not account_list %}
 <div class="card empty-note">این شرکت حساب صندوق یا بانک (سرفصل ۱۱۰۱ و ۱۱۰۲) ندارد؛ ابتدا در حسابداری حساب‌ها را بسازید.</div>
 {% elif cash.empty %}
 <div class="card empty-note">در این بازه گردش یا مانده‌ای برای حساب‌های نقد و بانک ثبت نشده است.</div>

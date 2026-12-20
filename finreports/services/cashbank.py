@@ -97,6 +97,9 @@ def _net(lines):
     return debit - credit
 
 
+SIDE_LABELS = {'debtor': 'بدهکار', 'creditor': 'بستانکار', 'zero': 'صفر'}
+
+
 def _side(value):
     """سمتِ مانده از علامتِ خالص (debtor/creditor/zero) — بدون دخالت ماهیت."""
     if value == 0:

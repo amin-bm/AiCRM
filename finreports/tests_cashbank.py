@@ -258,3 +258,180 @@ class CashBankViewTests(_Base, TestCase):
                                        'end': START.isoformat()})
         self.assertEqual(r.status_code, 200)
         self.assertFalse(r.context['cash']['dates_ok'])
+
+
+# ---------------------------------------------------------------------------
+# خروجی Excel
+# ---------------------------------------------------------------------------
+import io
+
+from openpyxl import load_workbook
+
+from finreports.services import xlsx
+
+
+def _row_of(ws, label):
+    """سلول‌های ردیفی که ستون اولش ``label`` است (None اگر پیدا نشد)."""
+    for row in ws.iter_rows():
+        if str(row[0].value or '').strip() == label:
+            return list(row)
+    return None
+
+
+from io import BytesIO
+
+from openpyxl import load_workbook
+
+from .services import xlsx
+
+
+class CashBankExportTests(_Base, TestCase):
+    """خروجی اکسلِ «گردش صندوق و بانک».
+
+    کانتکستِ خودِ صفحه منبع حقیقت است، نه عددِ از‌قبل‌نوشته: اگر سرویسِ
+    گردش فردا جمع‌ها را جابه‌جا کند، این تست‌ها می‌شکنند و فهمیدنِ علت
+    راحت است. عددِ hardcoded فقط ثابت می‌کند «دیروز همین بود».
+    """
+
+    URL = '/reports/cash-bank/'
+
+    def setUp(self):
+        super().setUp()
+        self.membership = CompanyMember.objects.create(
+            user=self.user, company=self.company, role=Role.EMPLOYEE)
+        role = AccountRole.objects.create(
+            company=self.company, name='نقش-خروجی-نقد',
+            permissions=['report.view', 'report.export', 'voucher.view'], created_by=self.user)
+        MemberAccess.objects.update_or_create(
+            member=self.membership, defaults={'role': role})
+
+    def _ready(self):
+        """یک سندِ نهایی که به بانک می‌خورد + ورود."""
+        self._post([(self.sales, 0, D('400')), (self.bank, D('400'), 0)])
+        self.client.force_login(self.user)
+
+    def _page(self, **params):
+        return self.client.get(self.URL, params)
+
+    def _export(self, **params):
+        params.setdefault('fy', self.fy.pk)
+        params['export'] = 'xlsx'
+        return self.client.get(self.URL, params)
+
+    def _sheet(self, response, index=0):
+        return load_workbook(BytesIO(response.content)).worksheets[index]
+
+    @staticmethod
+    def _row_of(ws, label):
+        for row in ws.iter_rows():
+            if str(row[0].value or '').strip() == label:
+                return row
+        return None
+
+    # -- گیت‌ها ---------------------------------------------------------
+
+    def test_anonymous_redirected(self):
+        r = self._export()
+        self.assertEqual(r.status_code, 302)
+        self.assertIn('login', r['Location'].lower())
+
+    def test_bad_filter_refuses_instead_of_exporting(self):
+        """فیلترِ خراب فایلِ بی‌محتوا نمی‌سازد؛ ۴۰۰ می‌دهد.
+
+        سه راهِ خرابی و هر سه یک جواب: تاریخِ ناخوانا، بازهٔ برعکس و
+        حسابی که «نقد» نیست. کاربر باید بفهمد *چرا* فایلی نگرفته.
+        """
+        self._ready()
+        bad_date = self._export(start='نه/نه/نه')
+        self.assertEqual(bad_date.status_code, 400)
+
+        reversed_range = self._export(start='2035-12-31', end='2035-01-01')
+        self.assertEqual(reversed_range.status_code, 400)
+
+        bad_account = self._export(account=str(self.sales.pk))
+        self.assertEqual(bad_account.status_code, 400)
+
+    # -- محتوا ----------------------------------------------------------
+
+    def test_export_is_xlsx(self):
+        self._ready()
+        r = self._export()
+        self.assertEqual(r.status_code, 200)
+        self.assertIn('spreadsheetml', r['Content-Type'])
+        self.assertIn('.xlsx', r['Content-Disposition'])
+        self.assertIn('cash-bank', r['Content-Disposition'])
+
+    def test_filename_carries_account_code(self):
+        """وقتی یک حساب انتخاب شده، نام فایل همان حساب را دارد."""
+        self._ready()
+        page = self._page(fy=self.fy.pk)
+        blocks = page.context['cash']['blocks']
+        self.assertTrue(blocks)
+        r = self._export(account=str(blocks[0]['account'].pk))
+        self.assertEqual(r.status_code, 200)
+        self.assertIn(blocks[0]['account'].code, r['Content-Disposition'])
+
+    def test_summary_totals_match_page(self):
+        self._ready()
+        cash = self._page(fy=self.fy.pk).context['cash']
+        ws = self._sheet(self._export(fy=self.fy.pk))
+
+        totals = self._row_of(ws, 'جمع')
+        self.assertIsNotNone(totals)
+        expected = (cash['total_opening'], cash['total_in'],
+                    cash['total_out'], cash['total_closing'])
+        for cell, want in zip(totals[1:5], expected):
+            self.assertEqual(cell.data_type, 'n')      # پول باید عدد باشد
+            self.assertAlmostEqual(float(cell.value), float(want or 0))
+
+    def test_one_sheet_per_account(self):
+        self._ready()
+        cash = self._page(fy=self.fy.pk).context['cash']
+        titles = [ws.title for ws in
+                  load_workbook(BytesIO(self._export(fy=self.fy.pk).content)).worksheets]
+        self.assertEqual(len(titles), len(set(titles)))     # نام تکراری فایل را می‌شکند
+        self.assertGreaterEqual(len(titles), 1 + len(cash['blocks']))
+
+    def test_voucher_number_is_text(self):
+        """``1-100`` و صفرهای پیشرو باید متن بمانند؛ عدد نشوند."""
+        self._ready()
+        wb = load_workbook(BytesIO(self._export(fy=self.fy.pk).content))
+        checked = 0
+        for ws in wb.worksheets[1:]:
+            for row in ws.iter_rows():
+                if str(row[0].value or '').strip() == 'تاریخ':
+                    col = [str(c.value or '') for c in row].index('سند') + 1
+                    for r2 in ws.iter_rows(min_row=row[0].row + 1, min_col=col,
+                                           max_col=col):
+                        cell = r2[0]
+                        if cell.value in (None, ''):
+                            continue
+                        self.assertEqual(cell.data_type, 's')
+                        checked += 1
+                    break
+        self.assertGreater(checked, 0)
+
+    def test_unique_sheet_titles_unit(self):
+        used = set()
+        first = xlsx._unique_title('1101 صندوق', used)
+        second = xlsx._unique_title('1101 صندوق', used)
+        self.assertEqual(first, '1101 صندوق')
+        self.assertNotEqual(first, second)
+        self.assertLessEqual(len(second), 31)
+
+    def test_page_renders_cash_accounts(self):
+        """رگرسیون: فیلترِ صفحه باید حساب‌های نقد را *نشان* بدهد.
+
+        قالب روزی ``accounts`` را می‌خواند درحالی‌که ویو ``account_list``
+        می‌داد؛ نتیجه‌اش این بود که صفحه همیشه پیامِ «حساب نقد ندارید»
+        را نشان می‌داد و جدولِ گردش هرگز رندر نمی‌شد. تست‌های ویو فقط
+        کد وضعیت را می‌دیدند و رد شدند.
+        """
+        self._ready()
+        r = self._page(fy=self.fy.pk)
+        self.assertEqual(r.status_code, 200)
+        accounts = r.context['account_list']
+        if accounts:
+            self.assertContains(r, accounts[0].code)
+            self.assertNotContains(
+                r, 'این شرکت حساب صندوق یا بانک (سرفصل ۱۱۰۱ و ۱۱۰۲) ندارد')
