@@ -46,26 +46,38 @@ def _context(request, user):
     return company, ctx
 
 
-def _guard(user, company, template):
+def _guard(request, user, company):
+    """دروازهٔ مشترک همهٔ گزارش‌ها.
+
+    دو کار می‌کند و هر دو باید *با ریکوئستِ خودش* انجام شوند:
+
+    - شرکتِ ندارد → صفحهٔ صریحِ «عضوی در هیچ شرکتی ندارید». قبلاً تمپلیتِ خودِ
+      گزارش با یک پرچم رندر می‌شد، ولی هیچ‌کدام از تمپلیت‌ها آن پرچم را نمی‌خواندند:
+      کاربر صفحهٔ بی‌داده و بی‌توضیح می‌دید. حالا یک تمپلیتِ مستقل است.
+    - مجوز ``report.view`` را دارد؟ اگر نه ``403``. بدون شرکت هرگز به این مرحله
+      نمی‌رسیم (``user_can`` با ``company=None`` معنا ندارد).
+
+    ``request`` صریح پاس داده می‌شود، نه از یک سراسری: سراسری بین ریکوئست‌های
+    هم‌زمانِ چند ترد به اشتباه مشترک می‌شد و ریکوئستِ *کاربر دیگر* روی پاسخ
+    کاربر فعلی رندر می‌شد (و ``stock_value``/``stock_recon`` اصلاً آن را مقدار
+    نمی‌دادند → ``render(None, ...)``).
+    """
     if company is None:
-        return render(request_global[0], template, {'no_company': True, 'company': None,
-                                                    'fiscal_years': [], 'fiscal_year': None,
-                                                    'can_financial': False})
+        return render(request, 'finreports/no_company.html',
+                      {'no_company': True, 'company': None,
+                       'fiscal_years': [], 'fiscal_year': None,
+                       'can_financial': False, 'can_export': False})
     if not user_can(user, company, PERM_VIEW):
         raise PermissionDenied
     return None
 
 
-request_global = [None]  # فقط برای مسیر خطای «شرکت ندارد»
-
-
 @login_required
 @require_GET
 def hub(request):
-    request_global[0] = request
     user = request.user
     company, ctx = _context(request, user)
-    err = _guard(user, company, 'finreports/hub.html')
+    err = _guard(request, user, company)
     if err:
         return err
     return render(request, 'finreports/hub.html', ctx)
@@ -74,10 +86,9 @@ def hub(request):
 @login_required
 @require_GET
 def trial_balance(request):
-    request_global[0] = request
     user = request.user
     company, ctx = _context(request, user)
-    err = _guard(user, company, 'finreports/trial_balance.html')
+    err = _guard(request, user, company)
     if err:
         return err
     ctx['tb'] = reports.get_trial_balance(company, ctx['fiscal_year'])
@@ -96,10 +107,9 @@ def account_ledger_view(request):
     ``voucher.view`` فقط برای *لینک‌شدنِ* شمارهٔ سند؛ بدون آن شمارهٔ سند
     متنِ بی‌لینک است تا وجود/آدرس اسناد فاش نشود.
     """
-    request_global[0] = request
     user = request.user
     company, ctx = _context(request, user)
-    err = _guard(user, company, 'finreports/account_ledger.html')
+    err = _guard(request, user, company)
     if err:
         return err
 
@@ -157,10 +167,9 @@ def cash_bank_view(request):
     تا) عددِ بی‌ربط تولید نمی‌کند: صریحاً به‌عنوان خطا اعلام می‌شود و صفحه
     هیچ مانی نشان نمی‌دهد.
     """
-    request_global[0] = request
     user = request.user
     company, ctx = _context(request, user)
-    err = _guard(user, company, 'finreports/cash_bank.html')
+    err = _guard(request, user, company)
     if err:
         return err
 
@@ -205,10 +214,9 @@ def journal_view(request):
     گیت‌ها مثل دفتر معین: ``report.view`` برای خود صفحه و ``voucher.view``
     فقط برای *لینک‌شدنِ* شمارهٔ سند؛ بدون آن شماره متنِ بی‌لینک است.
     """
-    request_global[0] = request
     user = request.user
     company, ctx = _context(request, user)
-    err = _guard(user, company, 'finreports/journal.html')
+    err = _guard(request, user, company)
     if err:
         return err
 
@@ -242,10 +250,9 @@ def pnl(request):
     ``pnl_unavailable`` ساخته می‌شود، نه با dict دستی، تا فیلدهای قالب از قلم
     نیفتند.
     """
-    request_global[0] = request
     user = request.user
     company, ctx = _context(request, user)
-    err = _guard(user, company, 'finreports/pnl.html')
+    err = _guard(request, user, company)
     if err:
         return err
     if not ctx['can_financial']:
@@ -286,10 +293,9 @@ def balance_sheet(request):
     مالی نادیده گرفته نمی‌شود بلکه صریحاً اعلام می‌شود و صفحه هیچ مانِی نشان
     نمی‌دهد (ماندِ «تا امروز» با عددِ اشتباه بدتر از نبودِ عدد است).
     """
-    request_global[0] = request
     user = request.user
     company, ctx = _context(request, user)
-    err = _guard(user, company, 'finreports/balance_sheet.html')
+    err = _guard(request, user, company)
     if err:
         return err
     if not ctx['can_financial']:
@@ -326,7 +332,7 @@ def stock_value(request):
     """
     user = request.user
     company, ctx = _context(request, user)
-    err = _guard(user, company, 'finreports/stock_value.html')
+    err = _guard(request, user, company)
     if err:
         return err
     wh, wh_err = stockval.resolve_warehouse(company, request.GET.get('warehouse'))
@@ -354,7 +360,7 @@ def stock_recon(request):
     """
     user = request.user
     company, ctx = _context(request, user)
-    err = _guard(user, company, 'finreports/stock_recon.html')
+    err = _guard(request, user, company)
     if err:
         return err
     ctx['show_value'] = user_can(user, company, 'stock.value')

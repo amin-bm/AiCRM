@@ -1,0 +1,14 @@
+{% extends 'base.html' %}
+{% load reports_links %}
+{% block title %}گزارش‌های مالی — AiCRM{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>گزارش‌های مالی</h1>
+</div>
+{# چرا صفحهٔ مستقل: پیش‌تر همین حالت با تمپلیتِ خودِ گزارش رندر می‌شد و هیچ‌کدام #}
+{# از پرچم ``no_company`` خبر نداشتند؛ کاربر صفحهٔ بی‌داده و بی‌توضیح می‌دید. #}
+<div class="card empty-note">هنوز عضوی در هیچ شرکتی ندارید. برای دسترسی به گزارش‌ها با مدیر سیستم تماس بگیرید.</div>
+<p class="report-actions">
+  <a class="btn btn-ghost" href="{% href 'finreports:hub' %}">بازگشت به گزارش‌ها</a>
+</p>
+{% endblock %}
