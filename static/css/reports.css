@@ -1,0 +1,249 @@
+/* ============================================================
+   reports.css — چاپ گزارش‌ها
+
+   این فایل عمداً *هیچ* استایلی برای نمای معمولی (screen) ندارد: همه‌چیز
+   داخل ``@media print`` است تا ظاهر فعلی صفحات دست‌نخورده بماند و فقط
+   خروجی پرینت/PDF تمیز باشد. دو استثنا دارد که پیش از چاپ معنا دارند:
+   ``.no-print`` و ``.print-only``.
+
+   چرایی برخی قانون‌ها (اینها باگ‌های شناخته‌شدهٔ چاپ جدول در مرورگرند):
+
+   * ``.table-wrap`` روی صفحه ``overflow:auto`` دارد؛ در پرینت ستون‌های
+     اضافه بیرون کادر *قطع* می‌شوند نه اینکه به صفحهٔ بعد بروند — پس
+     ``overflow:visible`` و ``max-height:none`` اجباری است.
+   * ``thead`` به‌تنهایی تکرار نمی‌شود مگر ``display:table-header-group``
+     باشد؛ بدون آن صفحهٔ دومِ جدول بی‌سرستون چاپ می‌شود.
+   * سایدبار/تاپ‌بار اگر ``position:fixed`` باشند روی *هر* صفحهٔ چاپی
+     تکرار می‌شوند؛ اینجا کلاً پنهان می‌شوند.
+   * رنگ‌های پس‌زمینه به‌صورت پیش‌فرض چاپ نمی‌شوند؛ برای هدر خاکستری و
+     نشان‌ها ``print-color-adjust:exact`` لازم است.
+   ============================================================ */
+
+/* ابزارهای کمکی تمپلیت: اینها روی صفحه پنهان‌اند و در چاپ دیده می‌شوند.
+   (و برعکس: ``.no-print`` فقط در چاپ می‌رود.) */
+.print-only { display: none; }
+
+@media print {
+  /* --- کاغذ --- */
+  @page {
+    size: A4 portrait;
+    margin: 12mm 11mm 14mm;
+  }
+
+  /* شمارهٔ صفحه فقط در موتورهای پگد‌مدیا (WeasyPrint/Prince) کار می‌کند؛
+     مرورگرها این قاعده را نادیده می‌گیرند و خطایی هم نمی‌دهد. */
+  @page {
+    @bottom-right {
+      content: counter(page) " / " counter(pages);
+      font-family: "Vazirmatn", Tahoma, sans-serif;
+      font-size: 8pt;
+      color: #444;
+    }
+  }
+
+  html, body {
+    background: #fff !important;
+    color: #000 !important;
+    width: auto !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  body {
+    font-family: "Vazirmatn", Tahoma, "Iranian Sans", sans-serif;
+    font-size: 10.5pt;
+    line-height: 1.55;
+  }
+
+  /* --- پنهان: دکمه‌ها، ناوبری، فیلترها، اجزای زنده --- */
+  .bg-blob,
+  .topbar,
+  .nav-pills,
+  .topbar-user,
+  .user-menu,
+  .dropdown,
+  .csw,
+  .csw-details,
+  .pl-side,
+  .pl-top,
+  .pl-backdrop,
+  .pl-burger,
+  .pl-side-close,
+  .report-actions,
+  .filter-form,
+  .fy-toolbar,
+  .fy-bar,
+  .led-toolbar,
+  .tr-toolbar,
+  .tr-pager,
+  .cheque-actions,
+  .led-actions,
+  .line-remove,
+  .toast-stack,
+  .modal-overlay,
+  #django-messages,
+  #toast-stack,
+  #pl-side,
+  .no-print,
+  button,
+  input[type="submit"],
+  input[type="button"] {
+    display: none !important;
+  }
+
+  .print-only { display: block !important; }
+
+  /* ستون/کادر محتوا تمام عرض کاغذ را بگیرد */
+  main.page,
+  .pl-main,
+  .pl-content {
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: auto !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    background: none !important;
+  }
+
+  /* --- حذف افکت‌های صفحه‌نمایش --- */
+  * {
+    box-shadow: none !important;
+    text-shadow: none !important;
+    backdrop-filter: none !important;
+    transition: none !important;
+    animation: none !important;
+  }
+
+  a {
+    color: #000 !important;
+    text-decoration: none !important;
+  }
+
+  /* --- عنوان‌ها --- */
+  h1 { font-size: 16pt; margin: 0 0 2mm; }
+  h2 { font-size: 12.5pt; margin: 0 0 2mm; }
+  h3 { font-size: 11pt; margin: 0 0 1.5mm; }
+  h1, h2, h3, .page-title { break-after: avoid; page-break-after: avoid; }
+  .page-head {
+    margin: 0 0 4mm;
+    padding: 0 0 2mm;
+    border-bottom: 1pt solid #000;
+    break-inside: avoid;
+  }
+  .page-sub, .muted, .small, .tr-muted, .tr-hint, .fy-note {
+    color: #000 !important;
+    font-size: 9pt;
+  }
+  p, li { orphans: 3; widows: 3; }
+
+  /* --- کارت‌ها: قاب کاغذی به‌جای سایه --- */
+  .card,
+  .report-card,
+  .box,
+  .gl-box,
+  .tr-card,
+  .kpi {
+    background: #fff !important;
+    border: 0.6pt solid #999 !important;
+    border-radius: 0 !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* KPIها چهارتایی خیلی فشرده می‌شوند؛ در چاپ دوتایی. */
+  .kpi-grid,
+  .report-grid,
+  .tr-cards,
+  .bs-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 3mm !important;
+  }
+
+  /* --- جدول --- */
+  .table-wrap {
+    overflow: visible !important;
+    max-height: none !important;
+    height: auto !important;
+  }
+
+  table,
+  .table,
+  .report-table,
+  .fy-table,
+  .gl-table,
+  .journal-table,
+  .led-table,
+  .tr-table,
+  .tbl {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    font-size: 9.5pt;
+    background: #fff !important;
+    table-layout: auto;
+  }
+
+  /* تکرار سرستون در صفحه‌های بعد + نشکستن سطر وسط صفحه */
+  thead { display: table-header-group !important; break-inside: avoid; }
+  tbody { display: table-row-group !important; }
+  tfoot { display: table-row-group !important; }
+  tr { break-inside: avoid; page-break-inside: avoid; }
+  caption { caption-side: top; text-align: right; font-weight: 700; }
+
+  th, td {
+    border-bottom: 0.5pt solid #aaa !important;
+    padding: 1.6mm 2mm !important;
+    vertical-align: top;
+  }
+
+  th {
+    background: #ececec !important;
+    color: #000 !important;
+    border-bottom: 0.8pt solid #555 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    white-space: nowrap;
+  }
+
+  /* ارقام هرگز بین دو صفحه نمی‌شکنند */
+  .num, .tr-num, .total, .val, .kpi-value {
+    white-space: nowrap !important;
+  }
+
+  .total-row td,
+  .totals-row td,
+  .opening-row td,
+  tfoot td {
+    font-weight: 700 !important;
+    border-top: 0.9pt solid #000 !important;
+    border-bottom: 0 !important;
+    background: #fff !important;
+  }
+
+  /* --- نشان‌ها: رنگ چاپ نمی‌شود، قاب مشکی می‌ماند --- */
+  .badge,
+  .badge-warn,
+  .badge-final,
+  .fy-badge,
+  .fy-badge-open,
+  .fy-badge-closed,
+  .fy-badge-active,
+  .tr-badge {
+    background: #fff !important;
+    color: #000 !important;
+    border: 0.6pt solid #000 !important;
+    border-radius: 2pt !important;
+    padding: 0 1.5mm !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .locked, .warn, .warn-note, .err-box, .empty-note { color: #000 !important; }
+
+  /* --- ابزارهای شکست صفحه --- */
+  .page-break { break-before: page; page-break-before: always; }
+  .break-avoid { break-inside: avoid; page-break-inside: avoid; }
+}
