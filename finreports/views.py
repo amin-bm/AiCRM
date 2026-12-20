@@ -10,7 +10,7 @@ from accounts.models import CompanyMember
 from companies.models import Company
 from ledger.services.access import user_can
 
-from .services import account_ledger, cashbank, journal, reports, stockrecon, stockval, xlsx
+from .services import account_ledger, cashbank, journal, partyledger, reports, stockrecon, stockval, xlsx
 
 PERM_VIEW = 'report.view'
 PERM_FIN = 'report.financial'
@@ -387,3 +387,76 @@ def stock_recon(request):
                                        include_empty=ctx['include_empty'],
                                        show_value=ctx['show_value'])
     return render(request, 'finreports/stock_recon.html', ctx)
+
+
+@login_required
+@require_GET
+def party_ledger_view(request):
+    """مانده و معین اشخاص: پرس‌وجو از *طرفِ حساب*، نه از طرفِ شخص.
+
+    گیت‌ها عمداً مثل ``account_ledger_view``: ``report.view`` برای خودِ صفحه و
+    ``voucher.view`` فقط برای *لینک‌شدنِ* شمارهٔ سند؛ بدون آن شمارهٔ سند
+    متنِ بی‌لینک است.
+
+    ``party.view`` به‌عنوان درواازهٔ *اضافی* گذاشته نشد و این عمدی است: دفتر
+    معین و روزنامهٔ کل هم نام اشخاص را از قفل‌های سند نشان می‌دهند، پس
+    ساختنِ یک قاعدهٔ تازه فقط در این گزارش، مدلِ مجوزِ ماژول را
+    غیرقابل‌پیش‌بینی می‌کرد. اگر روزی نامِ شخص «دادهٔ محافظت‌شده» اعلام شد،
+    همان تصمیم باید برای آن سه گزارش *با هم* گرفته شود، نه اینجا.
+    """
+    user = request.user
+    company, ctx = _context(request, user)
+    err = _guard(request, user, company)
+    if err:
+        return err
+
+    ctx['can_voucher'] = user_can(user, company, 'voucher.view')
+    ctx['selected_error'] = None
+    ctx['q'] = (request.GET.get('q') or '').strip()
+    ctx['party_list'] = partyledger.parties(company, q=ctx['q'])
+    ctx['role_options'] = partyledger.role_options(company)
+
+    # هر چهار فیلتر لیستِ سفید می‌خواهند: مقدارِ ناشناخته نباید بی‌صدا به
+    # «بدون فیلتر» تبدیل شود؛ کاربر باید بداند فیلترش اعمال نشده است، وگرنه
+    # عددی می‌بیند که فکر می‌کند فیلتر شده و آن را به مدیر مالی می‌دهد.
+    role_id = request.GET.get('role') or ''
+    role = None
+    if role_id:
+        role = ctx['role_options'].filter(pk=role_id).first()
+        if role is None:
+            ctx['selected_error'] = 'role'
+    ctx['role'] = role
+
+    side = request.GET.get('side') or 'all'
+    if side not in partyledger.SIDES:
+        side = 'all'
+        ctx['selected_error'] = ctx['selected_error'] or 'side'
+    ctx['side'] = side
+
+    party, err_party = partyledger.resolve_party(company, request.GET.get('party'))
+    if err_party:
+        ctx['selected_error'] = ctx['selected_error'] or 'party'
+
+    # ``as_of`` سقف است نه جایگزینِ سال: فقط تاریخ میلادیِ معتبر پذیرفته می‌شود
+    # و مقدار خراب صریحاً اعلام می‌شود (مثل دفتر معین).
+    as_of = parse_date(request.GET.get('as_of') or '') or None
+    if (request.GET.get('as_of') or '') and as_of is None:
+        ctx['selected_error'] = ctx['selected_error'] or 'as_of'
+
+    fy = ctx['fiscal_year']
+    ctx['party'] = party
+    ctx['as_of'] = as_of
+    ctx['balances'] = partyledger.party_balances(company, fy=fy, as_of=as_of,
+                                                 role=role, side=side)
+    ctx['statement'] = (partyledger.party_statement(company, fy, party, as_of=as_of)
+                        if party is not None else None)
+
+    if xlsx.wants(request):
+        # گیت *قبل از* شاخه‌های refuse: پاسخِ کاربرِ بی‌مجوز باید از دادهٔ
+        # درخواست مستقل باشد، نه «فیلتر خراب» که وضعیتِ داخلی صفحه را فاش می‌کند.
+        xlsx.ensure(user, company)
+        if ctx['selected_error']:
+            return xlsx.refuse('فیلتر صفحه معتبر نیست؛ اول خطاهای بالای صفحه را رفع کنید.')
+        return xlsx.export(request, user, company, 'ماندهٔ اشخاص',
+                           xlsx.party_ledger_sheets(ctx), 'party-ledger')
+    return render(request, 'finreports/party_ledger.html', ctx)

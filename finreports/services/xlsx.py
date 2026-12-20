@@ -29,6 +29,11 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
+# ``SIDE_LABELS`` را از همان سرویس می‌خوانیم، نه از جدولِ تکراری: اگر این
+# فایل جدولِ خودش را می‌ساخت، روزی که برچسبی عوض می‌شد صفحه و فایلِ اکسل
+# یکی می‌شدند و یکی نمی‌ماند (کاربر همان فایل را به مدیر مالی می‌دهد).
+from . import partyledger
+
 CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 PERM_EXPORT = 'report.export'
 MONEY_FMT = '#,##0.00'
@@ -453,3 +458,109 @@ def journal_sheets(ctx):
              'headers': ['تاریخ', 'سند', 'حساب', 'شخص', 'شرح', 'بدهکار', 'بستانکار'],
              'rows': rows, 'money': (5, 6), 'totals': totals,
              'notes': notes, 'info': info}]
+
+
+def party_ledger_sheets(ctx):
+    """دو برگهٔ «ماندهٔ اشخاص» از کانتکستِ همان صفحه (فیلترها یکی‌اند).
+
+    برگهٔ اول یک *جدول تختِ* ماندهاست و برگهٔ دوم گردشِ همان شخصی که
+    انتخاب شده. عمداً در یک فایل: کسی که می‌پرسد «چه کسی چقدر طلب دارد»
+    معمولاً برای پاسخ همان سؤال گردش را هم می‌خواهد، و دو فایلِ جدا یعنی
+    دو فایلِ بی‌ارتباط در ایمیل.
+
+    سه تصمیم که باز هم تکرارِ تصمیم‌های دیگر است:
+
+    1. **شمارهٔ سند متن است نه عدد** (صفرهای پیشرو و ``1-100``) و
+       **ماندهٔ اول دوره در ``summary`` است نه ``rows``** تا AutoFilter آن
+       را «یک قلم» نشمارد.
+    2. **ستون «نقش» چندمقداری است و با «،» به متن تبدیل می‌شود.** اگر
+       ``pk``ها نوشته می‌شد کاربر در اکسل چیزی می‌دید که معنای تجاری ندارد،
+       و اگر چند ردیف برای یک شخص ساخته می‌شد جمعِ ستون مانده دو برابر
+       واقعی می‌شد — همان اشتباهی که در ``party_balances`` با GROUP BY
+       گرفتیم.
+    3. **``قلم‌های سندِ حذف‌شده`` در ``info`` می‌آید، نه در جدول.** ردیفی که
+       در فایل نیست باید جایی *قابل‌ردیابی* توضیح داده شود؛ وگرنه جمعِ فایل
+       با دفتر نمی‌خواند و کسی نمی‌فهمد چرا.
+    """
+    bl = ctx.get('balances') or {}
+    party = ctx.get('party')
+    fy = ctx.get('fiscal_year')
+    as_of = ctx.get('as_of')
+    side = ctx.get('side') or 'all'
+    role = ctx.get('role')
+
+    def label(value):
+        for k, v in partyledger.SIDE_LABELS.items():
+            if k == value:
+                return v
+        return '—'
+
+    rows = []
+    for r in bl.get('rows') or []:
+        pt = r.get('party')
+        rows.append([
+            getattr(pt, 'name', ''),
+            getattr(pt, 'national_id', '') or '',
+            '، '.join(sorted(r.get('roles') or [])) or '—',
+            r.get('opening'), r.get('debit'), r.get('credit'),
+            r.get('closing'), r.get('turnover'), label(r.get('side')),
+        ])
+
+    totals = [['جمع', '', '', bl.get('total_opening'), bl.get('total_debit'),
+               bl.get('total_credit'), bl.get('total_closing'), bl.get('turnover'), '']]
+
+    info = []
+    if fy is not None:
+        info.append(f'سال مالی: {fy.name} ({fy.start_date} تا {fy.end_date})')
+    else:
+        info.append('سال مالی: انتخاب نشده — گردش همهٔ دوره‌هاست.')
+    if as_of:
+        info.append(f'تا تاریخ: {as_of}')
+    if role is not None:
+        info.append(f'نقش: {role.name}')
+    info.append(f'سمت: {label(side)}')
+    info.append(f'{bl.get("count") or 0} شخص')
+    if bl.get('dropped_lines'):
+        info.append(f'قلم‌های سندِ حذف‌شده: {bl["dropped_lines"]} (از گردش بیرون‌اند)')
+
+    sheets = [{'name': 'ماندهٔ اشخاص',
+               'headers': ['شخص', 'کد ملی', 'نقش‌ها', 'ماندهٔ اول دوره', 'بدهکار', 'بستانکار',
+                           'ماندهٔ پایان دوره', 'گردش دوره', 'سمت'],
+               'rows': rows, 'money': (3, 4, 5, 6, 7), 'totals': totals,
+               'notes': bl.get('notes') or [], 'info': info}]
+
+    st = ctx.get('statement') or {}
+    if party is not None:
+        srows = []
+        for r in st.get('rows') or []:
+            voucher = r.get('voucher')
+            line = r.get('line')
+            acct = r.get('account')
+            code = getattr(acct, 'code', '') or ''
+            srows.append([
+                r.get('date'),
+                _text(getattr(voucher, 'number', None) or (voucher.pk if voucher else '')),
+                getattr(line, 'description', '') or getattr(voucher, 'description', ''),
+                f'{code} — {getattr(acct, "name", "")}'.strip(' —'),
+                r.get('debit'), r.get('credit'), r.get('running'),
+                {'debtor': 'بدهکار', 'creditor': 'بستانکار'}.get(r.get('sign'), 'صفر'),
+            ])
+        sheets.append({
+            'name': f'معین {party.name}',
+            'headers': ['تاریخ', 'سند', 'شرح', 'حساب', 'بدهکار', 'بستانکار',
+                        'ماندهٔ بعد از قلم', 'نوع مانده'],
+            'rows': srows, 'money': (4, 5, 6),
+            'summary': [['ماندهٔ اول دوره', '', '', '', '', '', st.get('opening'),
+                         {'debtor': 'بدهکار', 'creditor': 'بستانکار'}.get(
+                             st.get('opening_type'), 'صفر')]],
+            'totals': [['ماندهٔ پایان دوره', '', '', '', st.get('total_debit'),
+                        st.get('total_credit'), st.get('closing'),
+                        {'debtor': 'بدهکار', 'creditor': 'بستانکار'}.get(
+                            st.get('closing_type'), 'صفر')]],
+            'notes': ['هشدار: ماندهٔ پایانی با گردش دوره نمی‌خواند — فایل را بررسی کنید.'
+                      ] if not st.get('equation_ok', True) else [],
+            'info': [f'شخص: {party.name}',
+                     f'{st.get("count") or 0} قلم',
+                     f'ماندهٔ پایان دوره: {st.get("closing")} ({label(st.get("closing_type"))})'],
+        })
+    return sheets

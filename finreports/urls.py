@@ -15,4 +15,5 @@ urlpatterns = [
     path('balance-sheet/', views.balance_sheet, name='balance_sheet'),
     path('stock-value/', views.stock_value, name='stock_value'),
     path('stock-recon/', views.stock_recon, name='stock_recon'),
+    path('party-ledger/', views.party_ledger_view, name='party_ledger'),
 ]
