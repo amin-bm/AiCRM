@@ -7,6 +7,9 @@
   {% if company %}<p class="muted">شرکت: {{ company.name }}{% if fiscal_year %} — سال مالی {{ fiscal_year.name }} ({{ fiscal_year.start_date }} تا {{ fiscal_year.end_date }}){% endif %}</p>{% endif %}
   <div class="report-actions">
     <button class="btn btn-ghost" onclick="window.print()">چاپ</button>
+    {# برعکسِ دفتر معین اینجا فیلترِ حساب شرط نیست: روزنامه ذاتاً گزارش همهٔ #} 
+    {# اسناد است و خروجیِ بی‌فیلتر هم معنی دارد. فقط خطای فیلتر جلوی آن را می‌گیرد. #}
+    {% if can_export and not selected_error %}<a class="btn btn-ghost" href="{% href 'finreports:journal' export='xlsx' %}">خروجی Excel</a>{% endif %}
     <a class="btn btn-ghost" href="{% href 'finreports:account_ledger' fy=fiscal_year.pk %}">دفتر معین</a>
     <a class="btn btn-ghost" href="{% url 'finreports:hub' %}">گزارش‌ها</a>
   </div>

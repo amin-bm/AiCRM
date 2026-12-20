@@ -128,13 +128,8 @@ class WorkbookTests(SimpleTestCase):
         self.assertEqual(ws.cell(total_row, 4).value, 0)
 
 
-class ExportViewTests(LedgerTestMixin, TestCase):
-    """مسیر کامل: فایل واقعی + نشکستن مسیر HTML + گیت مجوز."""
-
-    def setUp(self):
-        super().setUp()
-        self.url = reverse('finreports:trial_balance')
-        self._grant(['report.view', 'report.export'])
+class GrantMixin:
+    """دادن مجوزها به کاربر تست از راهی نقش واقیعی."""
 
     def _grant(self, perms):
         """کاربرِ «غیرسوپریوزر» با نقشِ حسابداریِ داده‌شده + عضویت فعال شرکت.
@@ -155,6 +150,14 @@ class ExportViewTests(LedgerTestMixin, TestCase):
         MemberAccess.objects.filter(member=member).delete()
         MemberAccess.objects.create(member=member, role=role)
         self.client.force_login(self.user)
+
+class ExportViewTests(GrantMixin, LedgerTestMixin, TestCase):
+    """مسیر کامل: فایل واقعی + نشکستن مسیر HTML + گیت مجوز."""
+
+    def setUp(self):
+        super().setUp()
+        self.url = reverse('finreports:trial_balance')
+        self._grant(['report.view', 'report.export'])
 
     def test_html_default(self):
         """بدون ``export`` همان صفحهٔ HTML — رفتار پیشین نباید عوض شود."""
@@ -191,44 +194,15 @@ class ExportViewTests(LedgerTestMixin, TestCase):
         self.assertEqual(r.status_code, 403)
 
 
-class AccountLedgerXlsxTests(LedgerTestMixin, TestCase):
-    """خروجی Excelِ دفتر معین: اعداد پولی، شمارهٔ سندِ *متنی*، و ردود صریح."""
+class SheetReaderMixin:
+    """خواندنِ فایلِ ساخته‌شده از روی *محتوا*، نه از روی شمارهٔ سطر.
 
-    def setUp(self):
-        super().setUp()
-        self.url = reverse('finreports:account_ledger')
-        self._grant(['report.view', 'report.export'])
-        self.voucher = self.make_voucher(
-            [(self.bank, Decimal('1000'), Decimal('0')),
-             (self.sales, Decimal('0'), Decimal('1000'))],
-            when=date(2026, 4, 10))
-        self.voucher = finalize_voucher(self.voucher, self.user)
-
-    def _grant(self, perms):
-        self.user.is_superuser = False
-        self.user.save()
-        member, _ = CompanyMember.objects.get_or_create(
-            user=self.user, company=self.company,
-            defaults={'role': Role.EMPLOYEE, 'status': Status.ACTIVE})
-        member.role, member.status = Role.EMPLOYEE, Status.ACTIVE
-        member.save(update_fields=['role', 'status'])
-        role = AccountRole.objects.create(
-            company=self.company, name=f'نقش تست {uuid.uuid4().hex[:8]}',
-            permissions=list(perms))
-        MemberAccess.objects.filter(member=member).delete()
-        MemberAccess.objects.create(member=member, role=role)
-        self.client.force_login(self.user)
-
-    def _sheet(self, **params):
-        # ``?account=`` کلیدِ اصلی است نه کد؛ ``resolve_account`` عدد را به
-        # ``pk`` می‌سپارد. پارامتر را مثل خودِ صفحه با pk می‌سازیم وگرنه ویو
-        # حساب را «انتخاب‌نشده» می‌بیند و ۴۰۰ می‌دهد.
-        params.setdefault('account', self.bank.pk)
-        params.setdefault('fy', self.fy.pk)
-        params['export'] = 'xlsx'
-        r = self.client.get(self.url, params)
-        self.assertEqual(r.status_code, 200)
-        return openpyxl.load_workbook(io.BytesIO(r.content)).worksheets[0]
+    چیدمان (چند سطر متادیتا، کجا سربرگ شروع می‌شود) تصمیمِ ``build`` است و
+    ممکن است جابه‌جا شود؛ تستی که «سطر ۹ = داده» بنویسد با هر تغییرِ چیدمان
+    می‌شکند در حالی که فایل سالم است. پس ستون‌ها را با نام و ردیف‌ها را با
+    برچسب می‌جوییم. ``ws[عدد]`` در openpyxl *ردیف* می‌دهد نه ستون، پس ستون
+    فقط با ``iter_rows`` خوانده می‌شود.
+    """
 
     @staticmethod
     def _header_row(ws):
@@ -245,9 +219,51 @@ class AccountLedgerXlsxTests(LedgerTestMixin, TestCase):
         raise AssertionError(f'ستون «{name}» نیست')
 
     def _column_cells(self, ws, col):
-        """سلول‌های یک ستون. ``ws[عدد]`` در openpyxl *ردیف* می‌دهد نه ستون،
-        پس ستون را فقط با ``iter_rows`` می‌خوانیم."""
         return [row[0] for row in ws.iter_rows(min_col=col, max_col=col)]
+
+    def _data_rows(self, ws, stop=('جمع',)):
+        """ردیف‌های دادهٔ زیر سربرگ تا اولین سطر خالی یا سطرِ جمع.
+
+        «تا سطر خالی» عمدی است: اگر روزنامه دوباره سطرِ سرِ سند را بین قلم‌ها
+        بگذارد، دامنهٔ AutoFilter از همان سطر خالی تمام می‌شود و تعدادِ ردیف‌های
+        این متد کمتر از تعداد قلم‌ها می‌شود — یعنی تست همین‌جا می‌شکند.
+        """
+        head = self._header_row(ws)
+        out = []
+        for row in ws.iter_rows(min_row=head + 1, max_col=1):
+            value = row[0].value
+            if value is None or str(value).startswith(stop):
+                break
+            out.append(row[0].row)
+        return out
+
+    def _row_cells(self, ws, row, col):
+        return ws.cell(row, col)
+
+
+class AccountLedgerXlsxTests(GrantMixin, SheetReaderMixin, LedgerTestMixin, TestCase):
+    """خروجی Excelِ دفتر معین: اعداد پولی، شمارهٔ سندِ *متنی*، و ردود صریح."""
+
+    def setUp(self):
+        super().setUp()
+        self.url = reverse('finreports:account_ledger')
+        self._grant(['report.view', 'report.export'])
+        self.voucher = self.make_voucher(
+            [(self.bank, Decimal('1000'), Decimal('0')),
+             (self.sales, Decimal('0'), Decimal('1000'))],
+            when=date(2026, 4, 10))
+        self.voucher = finalize_voucher(self.voucher, self.user)
+
+    def _sheet(self, **params):
+        # ``?account=`` کلیدِ اصلی است نه کد؛ ``resolve_account`` عدد را به
+        # ``pk`` می‌سپارد. پارامتر را مثل خودِ صفحه با pk می‌سازیم وگرنه ویو
+        # حساب را «انتخاب‌نشده» می‌بیند و ۴۰۰ می‌دهد.
+        params.setdefault('account', self.bank.pk)
+        params.setdefault('fy', self.fy.pk)
+        params['export'] = 'xlsx'
+        r = self.client.get(self.url, params)
+        self.assertEqual(r.status_code, 200)
+        return openpyxl.load_workbook(io.BytesIO(r.content)).worksheets[0]
 
     def _totals_row(self, ws):
         """ردیفِ پایانی (ماندهٔ پایان دوره) مثل ``tfoot`` صفحه."""
@@ -392,6 +408,28 @@ class SheetSpecTests(SimpleTestCase):
         })[0]
 
     @staticmethod
+    def _journal_sheet():
+        """روزنامه با یک سندِ دو‌قلمی: قلم‌ها *تخت* می‌آیند نه بلوک سند."""
+        voucher = type('V', (), {'pk': 17})()
+        return xlsx.journal_sheets({
+            'account': None, 'as_of': None, 'fiscal_year': None,
+            'data': {
+                'rows': [{'date': date(2026, 4, 10), 'voucher': voucher, 'number': None,
+                          'lines': [
+                              {'account': type('A', (), {'code': '1101', 'name': 'بانک'})(),
+                               'party': None, 'description': 'بابت فروش',
+                               'debit': Decimal('1000'), 'credit': Decimal('0')},
+                              {'account': type('A', (), {'code': '4101', 'name': 'فروش'})(),
+                               'party': None, 'description': '—',
+                               'debit': Decimal('0'), 'credit': Decimal('1000')}]}],
+                'shown_debit': Decimal('1000'), 'shown_credit': Decimal('1000'),
+                'total_debit': Decimal('1000'), 'total_credit': Decimal('1000'),
+                'lines_count': 2, 'vouchers_count': 1,
+                'account_filtered': False, 'truncated': False,
+                'balanced': True, 'ties_to_vouchers': True},
+        })[0]
+
+    @staticmethod
     def _tb_sheet():
         return xlsx.trial_balance_sheets({
             'tb': {'rows': [{'account': type('A', (), {'code': '1101', 'name': 'صندوق'})(),
@@ -418,7 +456,7 @@ class SheetSpecTests(SimpleTestCase):
                             msg=f'ستونِ پولی {idx} = {headers[idx]!r} پولی نیست')
 
     def test_sheet_specs_are_wellformed(self):
-        for sheet in (self._ledger_sheet(), self._tb_sheet()):
+        for sheet in (self._ledger_sheet(), self._tb_sheet(), self._journal_sheet()):
             with self.subTest(sheet=sheet['name']):
                 self._assert_wellformed(sheet)
 
@@ -448,3 +486,118 @@ class SheetSpecTests(SimpleTestCase):
         headers = self._ledger_sheet()['headers']
         self.assertEqual(headers[:len(page)], page)
         self.assertEqual(headers[len(page):], ['نوع مانده'])
+
+    def test_journal_headers_match_html(self):
+        """روزنامه: هفت ستون، *بدون* ستون افزوده.
+
+        برعکسِ دفتر معین اینجا جایی برای «نوع مانده» نیست (ردیف‌های روزنامه
+        ``running`` ندارند)، پس فایل باید عیناً همان جدول صفحه باشد. اگر روزی
+        صفحه ستونی اضافه کند، این تست می‌گوید فایل هم باید اضافه کند.
+        """
+        page = self._html_heads('journal.html')
+        sheet = self._journal_sheet()
+        self.assertEqual(sheet['headers'], page)
+        # جدول تخت است: هر قلم یک ردیف، بدون سطرِ سر و بدون سطرِ خالیِ بین‌شان.
+        self.assertEqual(len(sheet['rows']), 2)
+        for line in sheet['rows']:
+            self.assertEqual(line[1], '17')      # شمارهٔ سند متن است نه عدد
+
+
+class JournalXlsxTests(GrantMixin, SheetReaderMixin, LedgerTestMixin, TestCase):
+    """خروجی Excelِ روزنامهٔ کل: مسیر HTML، دانلود واقعی، و گیتِ *جلوتر از* فیلتر.
+
+    تستِ آخر مهم است: ``xlsx.ensure`` باید *قبل از* بررسیِ پارامترهای خراب
+    اجرا شود. اگر برعکس باشد، کاربرِ بی‌مجوز با ``?account=999`` پاسخ ``400``
+    می‌گیرد — یعنی هم وضعیتِ داخلی صفحه فاش می‌شود و هم «۴۰۰» به او می‌گوید
+    داده هست ولی آدرس بد است. پاسخ باید برای هر فیلتری یک‌جور ``403`` باشد.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.url = reverse('finreports:journal')
+        self._grant(['report.view', 'report.export'])
+        self.voucher = finalize_voucher(
+            self.make_voucher([(self.bank, Decimal('1000'), Decimal('0')),
+                               (self.sales, Decimal('0'), Decimal('1000'))],
+                              when=date(2026, 4, 10)),
+            self.user)
+
+    def _sheet(self, **params):
+        params.setdefault('fy', self.fy.pk)
+        params['export'] = 'xlsx'
+        r = self.client.get(self.url, params)
+        self.assertEqual(r.status_code, 200)
+        return openpyxl.load_workbook(io.BytesIO(r.content)).worksheets[0]
+
+    def test_html_default(self):
+        r = self.client.get(self.url)
+        self.assertEqual(r.status_code, 200)
+        self.assertNotIn('attachment', r.get('Content-Disposition', ''))
+
+    def test_download_and_sheet_title(self):
+        r = self.client.get(self.url, {'fy': self.fy.pk, 'export': 'xlsx'})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r['Content-Type'], xlsx.CONTENT_TYPE)
+        self.assertEqual(r['Cache-Control'], 'no-store')
+        wb = openpyxl.load_workbook(io.BytesIO(r.content))
+        ws = wb.worksheets[0]
+        self.assertTrue(ws.sheet_view.rightToLeft)
+        self.assertEqual(ws['A1'].value, 'روزنامهٔ کل')
+        self.assertEqual(ws.title, 'روزنامهٔ کل')
+
+    def test_one_row_per_line_and_groupable_voucher(self):
+        """قلم‌ها تخت: دو قلم = دو ردیف، و شمارهٔ سند در هر دو تکرار شده.
+
+        سطرِ سر/سطرِ خالیِ بین بلوک‌ها دامنهٔ AutoFilter را از اولین سطر خالی
+        تمام می‌کرد؛ آن‌وقت گروه‌بندی روی ستون «سند» نصف اسناد را جا می‌انداخت.
+        """
+        ws = self._sheet()
+        rows = self._data_rows(ws)
+        self.assertEqual(len(rows), 2)
+        numbers = [ws.cell(r, self._column(ws, 'سند')).value for r in rows]
+        # ستون «سند» شمارهٔ *سند* است (``Voucher.number``) نه ``pk``؛ اگر روزی
+        # سند شماره نداشته باشد سرویس به ``pk`` برمی‌گردد تا سلول خالی نماند.
+        self.assertEqual(numbers, [str(self.voucher.number)] * 2)
+        self.assertTrue(all(ws.cell(r, self._column(ws, 'سند')).data_type == 's'
+                            for r in rows))
+
+    def test_two_totals_rows(self):
+        """جمعِ نمایش‌داده‌شده و جمعِ کلِ دوره دو ردیف‌اند، نه یکی.
+
+        با فیلترِ حساب این دو از هم جدا می‌شوند؛ یکی‌کردنشان عددی می‌ساخت که
+        به هیچ فیلتری جواب نمی‌دهد.
+        """
+        ws = self._sheet()
+        labels = [row[0].value for row in ws.iter_rows(min_col=1, max_col=1)]
+        self.assertIn('جمعِ اسنادِ نمایش‌داده‌شده', labels)
+        self.assertIn('جمعِ کلِ دوره (همهٔ حساب‌ها)', labels)
+
+    def test_button_only_with_perm(self):
+        body = self.client.get(self.url).content.decode()
+        self.assertIn('خروجی Excel', body)
+        self._grant(['report.view'])
+        self.assertNotIn('خروجی Excel', self.client.get(self.url).content.decode())
+
+    def test_missing_export_perm_is_403_regardless_of_filters(self):
+        """بی‌مجوز → ``403`` برای *هر* فیلتری؛ نه ``400`` و نه ``500``.
+
+        چهار حالت: بی‌فیلتر، حسابِ نامعتبر، سالِ مالیِ نامعتبر، و تاریخِ خراب.
+        همه باید یک پاسخ بدهند وگرنه گیت بعد از پارس‌کردنِ ورودی اجرا شده است.
+        """
+        self._grant(['report.view'])
+        cases = (
+            {},
+            {'account': '999999'},
+            {'fy': '999999'},
+            {'as_of': 'نه-تاریخ-است'},
+            {'account': '999999', 'fy': '999999', 'as_of': 'نه-تاریخ-است'},
+        )
+        for params in cases:
+            with self.subTest(**params):
+                r = self.client.get(self.url, dict(params, export='xlsx'))
+                self.assertEqual(r.status_code, 403)
+
+    def test_bad_filter_with_perm_is_400(self):
+        """با مجوز، فیلترِ خراب ``400`` می‌دهد نه فایلِ بی‌ربط (``refuse``)."""
+        r = self.client.get(self.url, {'account': '999999', 'export': 'xlsx'})
+        self.assertEqual(r.status_code, 400)

@@ -240,6 +240,19 @@ def journal_view(request):
     ctx['as_of'] = as_of
     ctx['data'] = journal.journal(company, fy=ctx['fiscal_year'],
                                   account=account, as_of=as_of)
+
+    # خروجی Excel. اینجا مثل دفتر معین «حسابِ انتخاب‌نشده» را رد نمی‌کنیم:
+    # روزنامه ذاتاً گزارشِ *همهٔ* اسناد است و فیلتر حساب اختیاری است. فقط
+    # پارامترِ خراب را رد می‌کنیم (فایلِ بی‌فیلترِ بی‌سروصدا بدتر از خطاست).
+    if xlsx.wants(request):
+        # گیت *اول*: کاربرِ بی‌مجوز برای هر فیلتری یک‌جور ``403`` می‌گیرد،
+        # نه ``400``ی که وضعیتِ داخلی صفحه را فاش کند.
+        xlsx.ensure(user, company)
+        if ctx['selected_error']:
+            return xlsx.refuse('فیلتر صفحه معتبر نیست؛ اول خطاهای بالای صفحه را رفع کنید.')
+        return xlsx.export(request, user, company, 'روزنامهٔ کل',
+                           xlsx.journal_sheets(ctx),
+                           f'journal-{account.code}' if account else 'journal')
     return render(request, 'finreports/journal.html', ctx)
 
 

@@ -375,3 +375,81 @@ def account_ledger_sheets(ctx):
              'headers': ['تاریخ', 'سند', 'شرح', 'شخص', 'بدهکار', 'بستانکار', 'ماندهٔ بعد از قلم', 'نوع مانده'],
              'rows': rows, 'money': (4, 5, 6),
              'summary': summary, 'totals': totals, 'notes': notes, 'info': info}]
+
+
+def journal_sheets(ctx):
+    """برگهٔ «روزنامهٔ کل» از کانتکستِ همان صفحه.
+
+    سه تصمیم که عمدی‌اند:
+
+    ۱. **هر ردیفِ فایل یک *قلم* است، نه یک بلوک سند.** صفحه بلوک‌به‌بلوک چاپ
+       می‌کند (سطرِ سر با شمارهٔ سند، بعد قلم‌ها)؛ آن ساختار برای چشمِ آدم
+       خوب است ولی برای اکسل نیست: سطرِ خالیِ بین بلوک‌ها AutoFilter را
+       می‌شکست (دامنه از اولین سطر خالی تمام می‌شود) و تکرارِ شمارهٔ سند در
+       هر قلم یعنی گروه‌بندی روی ستون «سند» جواب می‌دهد. پس جدول تخت است.
+    ۲. **شرحِ قلم کامل می‌آید، بریده نه.** صفحه ``truncatechars:60`` می‌زند
+       که در ستون جا شود؛ فایل برای بایگانی است و بریدنِ شرح یعنی از دست
+       دادنِ اطلاعات (در اکسل کاربر خودش ستون را باز می‌کند).
+    ۳. **دو جمع، دو جا:** جمعِ *نمایش‌داده‌شده* (اقلامِ همین فیلتر) ردیفِ
+       ``totals`` است و جمعِ *کلِ دوره* (بدون فیلتر حساب) یک خطِ ``info``.
+       با فیلترِ حساب این دو از هم جدا می‌شوند و قاطی‌کردنشان در یک سطرِ
+       جمع، عددی می‌ساخت که به هیچ فیلتری جواب نمی‌دهد.
+
+    شمارهٔ سند متن است نه عدد — همان دلیلِ دفتر معین: شناسه است نه اندازه.
+    """
+    data = ctx.get('data') or {}
+    account = ctx.get('account')
+    fy = ctx.get('fiscal_year')
+    as_of = ctx.get('as_of')
+
+    rows = []
+    for blk in data.get('rows') or []:
+        number = blk.get('number')
+        if not number and blk.get('voucher') is not None:
+            number = blk['voucher'].pk
+        for ln in blk.get('lines') or []:
+            acct = ln.get('account')
+            code = getattr(acct, 'code', '') or ''
+            name = getattr(acct, 'name', '') or ''
+            rows.append([blk.get('date'), _text(number),
+                         f'{code} — {name}'.strip(),
+                         getattr(ln.get('party'), 'name', '') or '—',
+                         ln.get('description') or '',
+                         ln.get('debit'), ln.get('credit')])
+
+    totals = [['جمعِ اسنادِ نمایش‌داده‌شده', '', '', '', '',
+               data.get('shown_debit'), data.get('shown_credit')],
+              ['جمعِ کلِ دوره (همهٔ حساب‌ها)', '', '', '', '',
+               data.get('total_debit'), data.get('total_credit')]]
+
+    info = []
+    if fy is not None:
+        info.append(f'سال مالی: {fy.name} ({fy.start_date} تا {fy.end_date})')
+    if account is not None:
+        info.append(f'حساب: {account.code} — {account.name}')
+    if as_of:
+        info.append(f'تا تاریخ: {as_of}')
+    info.append(f'{data.get("lines_count") or 0} قلم در {data.get("vouchers_count") or 0} سند')
+
+    notes = []
+    if not rows:
+        notes.append('هشدار: برای این فیلتر سندِ ثبت‌شده‌ای وجود ندارد.')
+    if data.get('account_filtered'):
+        notes.append('هشدار: فیلترِ حساب فعال است؛ «جمعِ کلِ دوره» عمداً بدون '
+                     'فیلتر است و با جمعِ جدول برابر نمی‌شود.')
+    if data.get('truncated'):
+        notes.append('هشدار: تعداد اسناد از سقفِ گزارش بیشتر بود؛ فایل فقط بخشی '
+                     'از اسناد را دارد.')
+    if not data.get('balanced', True):
+        notes.append('هشدار: جمع بدهکار با جمع بستانکار نمی‌خواند.')
+    if not data.get('ties_to_vouchers', True):
+        notes.append('هشدار: اقلام با سرسند نمی‌خوانند — فایل را قبل از استفاده '
+                     'بررسی کنید.')
+    if fy is None:
+        notes.append('هشدار: سال مالی انتخاب نشده؛ روزنامهٔ همهٔ دوره‌هاست.')
+
+    name = f'روزنامه {account.code}' if account is not None else 'روزنامهٔ کل'
+    return [{'name': name,
+             'headers': ['تاریخ', 'سند', 'حساب', 'شخص', 'شرح', 'بدهکار', 'بستانکار'],
+             'rows': rows, 'money': (5, 6), 'totals': totals,
+             'notes': notes, 'info': info}]
