@@ -391,6 +391,16 @@ def stock_value(request):
     ctx['can_movements'] = user_can(user, company, 'movement.view')
     ctx['sv'] = stockval.stock_value(company, warehouse=wh,
                                      show_value=ctx['show_value'])
+    if xlsx.wants(request):
+        # گیت، پیش از ساختنِ فایل: کاربرِ بی‌مجوز با فیلترِ خراب ``403``
+        # می‌گیرد، نه ``400`` — همان قاعدهٔ بقیهٔ گزارش‌ها، تا پاسخ از
+        # دادهٔ درخواست مستقل باشد.
+        xlsx.ensure(user, company)
+        base = 'stock-value'
+        if wh is not None:
+            base = f'{base}-wh{wh.pk}'
+        return xlsx.export(request, user, company, 'ارزش ریالی موجودی',
+                           xlsx.stock_value_sheets(ctx), base)
     return render(request, 'finreports/stock_value.html', ctx)
 
 
@@ -414,6 +424,10 @@ def stock_recon(request):
     ctx['recon'] = stockrecon.reconcile(company,
                                        include_empty=ctx['include_empty'],
                                        show_value=ctx['show_value'])
+    if xlsx.wants(request):
+        xlsx.ensure(user, company)
+        return xlsx.export(request, user, company, 'مغایرت‌گیری موجودی انبار و دفتر',
+                           xlsx.stock_recon_sheets(ctx), 'stock-recon')
     return render(request, 'finreports/stock_recon.html', ctx)
 
 

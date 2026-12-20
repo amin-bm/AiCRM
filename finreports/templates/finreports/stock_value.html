@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load reports_links %}
 {% block title %}ارزش ریالی موجودی{% endblock %}
 {% block content %}
 <div class="page-head">
@@ -16,6 +17,7 @@
       <noscript><button type="submit" class="btn btn-ghost">اعمال</button></noscript>
     </form>
     {% if can_movements %}<a class="btn btn-ghost" href="{% url 'inventory:movements' %}">گردش کالا</a>{% endif %}
+    {% if can_export %}<a class="btn btn-ghost" href="{% href 'finreports:stock_value' export='xlsx' %}">خروجی Excel</a>{% endif %}
     <a class="btn btn-ghost" href="{% url 'finreports:hub' %}">همهٔ گزارش‌ها</a>
   </div>
 </div>

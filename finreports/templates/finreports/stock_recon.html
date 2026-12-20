@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load reports_links %}
 {% block title %}مغایرت‌گیری انبار و دفتر{% endblock %}
 {% block content %}
 <div class="page-head">
@@ -14,6 +15,7 @@
       <noscript><button type="submit" class="btn btn-ghost">اعمال</button></noscript>
     </form>
     {% if can_movements %}<a class="btn btn-ghost" href="{% url 'inventory:movements' %}">گردش کالا</a>{% endif %}
+    {% if can_export %}<a class="btn btn-ghost" href="{% href 'finreports:stock_recon' export='xlsx' %}">خروجی Excel</a>{% endif %}
     <a class="btn btn-ghost" href="{% url 'finreports:stock_value' %}">ارزش موجودی</a>
     <a class="btn btn-ghost" href="{% url 'finreports:hub' %}">همهٔ گزارش‌ها</a>
   </div>
@@ -54,10 +56,15 @@
     {% else %}
     <p class="kpi-value">دارای اختلاف</p>
     <p class="muted">
-      اختلاف کل: {% if recon.money_visible %}{{ recon.totals.gap }}{% else %}—{% endif %}
+      {% if recon.money_visible %}
+      اختلاف کل: {{ recon.totals.gap }}
       — از این مقدار {{ recon.totals.unposted_count }} تراکنشِ بی‌سند
-      {% if recon.money_visible %}به ارزش {{ recon.totals.unposted }}{% endif %} را توضیح می‌دهد
+      به ارزش {{ recon.totals.unposted }} را توضیح می‌دهد
       و {{ recon.totals.unexplained }} باقی می‌ماند.
+      {% else %}
+      {{ recon.totals.unposted_count }} تراکنشِ بی‌سند ثبت شده است؛
+      برای دیدنِ ارزش ریالیِ اختلاف، مجوز «ارزش ریالی موجودی» لازم است.
+      {% endif %}
     </p>
     {% endif %}
   </div>

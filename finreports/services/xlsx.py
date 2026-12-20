@@ -303,6 +303,20 @@ def refuse(reason=''):
                         content_type='text/plain; charset=utf-8', status=400)
 
 
+def _obj_name(obj):
+    """نام یک شیء ORM یا رشتهٔ خام؛ ``None`` → ``''``.
+
+    ``by_product``/``warehouses`` در دو سرویس شکل‌های متفاوتی دارند (برخی
+    کلید ``product`` شیء است، بعضی نامِ خام)؛ این تابع هر دو را می‌پذیرد تا
+    سازندهٔ برگه به شکل داخلی سرویس قفل نشود.
+    """
+    if obj is None:
+        return ''
+    if isinstance(obj, str):
+        return obj
+    return getattr(obj, 'name', '') or ''
+
+
 def trial_balance_sheets(ctx):
     """برگه‌های تراز آزمایشی از کانتکستِ همان صفحه (فیلترها یکی‌اند).
 
@@ -841,3 +855,193 @@ def balance_sheet_sheets(ctx):
     }
     return [{'name': 'ترازنامه', 'headers': headers, 'rows': rows,
              'money': (3, 4, 5), 'totals': totals, 'notes': notes, 'info': info}, check]
+
+
+def _stock_info(ctx, extra=()):
+    """خطوط اطلاعاتی گزارش‌های موجودی — با تأکید بر «لحظه‌ای بودن».
+
+    ``_report_info`` سال مالی می‌نویسد و این دو گزارش سال مالی ندارند؛ اگر
+    همان استفاده شود کاربر عددِ موجودی را به یک دورهٔ مالی نسبت می‌دهد، در
+    حالی که ``StockBalance`` تصویرِ *اکنون* است. یک خط اشتباه، کل فایل را
+    بی‌اعتبار می‌کند.
+    """
+    info = ['گزارش لحظه‌ایِ ماندهٔ انبارهاست — به سال مالی و بازهٔ تاریخ ربطی ندارد.']
+    wh = ctx.get('warehouse')
+    info.append(f'انبار: {wh.name}' if wh is not None else 'انبار: همهٔ انبارها')
+    if ctx.get('include_empty') is False:
+        info.append('ردیف‌های بی‌مانده حذف شده‌اند (empty=0) — جمع فایل با صفحه نمی‌خواند.')
+    info.extend(extra)
+    return info
+
+
+def stock_value_sheets(ctx):
+    """ارزش ریالی موجودی: ریزِ انبار/کالا، به تفکیک کالا، به تفکیک انبار.
+
+    ``show_value`` اگر نباشد ستون‌های ریالی *ساخته نمی‌شوند*، نه اینکه
+    خالی/صفر پر می‌شوند. تفاوت مهم است: ``stockval.stock_value`` با
+    ``show_value=False`` فقط ``total_value`` را نمی‌دهد، ولی خودِ
+    ``StockBalance.value`` روی مدل محاسبه می‌شود و ``by_product`` هم
+    ``value`` دارد؛ اگر این‌جا بی‌قید نوشته شوند، فایلِ اکسل از صفحه‌ای
+    که کاربر دیده‌اش پنهان است، *بیشتر* فاش می‌کند.
+    """
+    sv = ctx.get('sv') or {}
+    rows = sv.get('rows') or []
+    show_value = bool(sv.get('show_value'))
+    info = _stock_info(ctx)
+
+    notes = []
+    if not rows:
+        notes.append('هشدار: موجودی‌ای برای این فیلتر وجود ندارد — فایل عمداً خالی است.')
+    if not show_value:
+        notes.append('هشدار: مجوز «دیدن ارزش ریالی موجودی» ندارید؛ ستون‌های ریالی در فایل نیامده‌اند.')
+
+    detail_headers = ['انبار', 'کالا', 'واحد', 'مقدار']
+    detail_rows = []
+    for b in rows:
+        product = getattr(b, 'product', None)
+        warehouse = getattr(b, 'warehouse', None)
+        row = [getattr(warehouse, 'name', ''), getattr(product, 'name', ''),
+               getattr(product, 'unit', ''), getattr(b, 'qty', None)]
+        if show_value:
+            row += [getattr(b, 'avg_cost', None), getattr(b, 'value', None)]
+        detail_rows.append(row)
+    detail_money = (4, 5) if show_value else ()
+    if show_value:
+        detail_headers += ['میانگین بها', 'ارزش (ریال)']
+    detail_totals = [['جمع', '', '', sv.get('total_qty')]]
+    if show_value:
+        detail_totals[0] += [None, sv.get('total_value')]
+
+    product_headers = ['کالا', 'واحد', 'تعداد انبار', 'مقدار']
+    product_rows = []
+    for p in sv.get('by_product') or []:
+        row = [p.get('product_name') or _obj_name(p.get('product')), p.get('unit'),
+               p.get('warehouses'), p.get('qty')]
+        if show_value:
+            row += [p.get('value')]
+        product_rows.append(row)
+    product_money = (4,) if show_value else ()
+    if show_value:
+        product_headers += ['ارزش (ریال)']
+
+    wh_headers = ['انبار', 'اقلام', 'مقدار']
+    wh_rows = []
+    for w in sv.get('by_warehouse') or []:
+        row = [_obj_name(w.get('warehouse')), w.get('items'), w.get('qty')]
+        if show_value:
+            row += [w.get('value')]
+        wh_rows.append(row)
+    wh_money = (3,) if show_value else ()
+    if show_value:
+        wh_headers += ['ارزش (ریال)']
+
+    return [
+        {'name': 'مانده در هر انبار', 'headers': detail_headers, 'rows': detail_rows,
+         'money': detail_money, 'totals': detail_totals, 'notes': notes, 'info': info},
+        {'name': 'به تفکیک کالا', 'headers': product_headers, 'rows': product_rows,
+         'money': product_money, 'totals': None, 'notes': notes, 'info': info},
+        {'name': 'به تفکیک انبار', 'headers': wh_headers, 'rows': wh_rows,
+         'money': wh_money, 'totals': None, 'notes': notes, 'info': info},
+    ]
+
+
+def stock_recon_sheets(ctx):
+    """مغایرت‌گیری ماندهٔ انبار ↔ دفتر + دو برگهٔ علت‌یابی (کالا/انبار).
+
+    برگه‌های علت‌یابی عمداً جدا هستند: ستون ``gap`` تنها می‌گوید «چقدر
+    اختلاف هست» ولی سؤالِ واقعی «چرا» است، و جوابش دو تفکیک متفاوت است —
+    به تفکیک کالا و به تفکیک انبار. اگر هر دو در یک برگه می‌آمدند کاربر
+    مجبور بود دو جدول ناهم‌طول را کنار هم مقایسه کند.
+    """
+    recon = ctx.get('recon') or {}
+    money = bool(recon.get('money_visible', True))
+    totals = recon.get('totals') or {}
+    settings = recon.get('settings') or {}
+
+    info = _stock_info(ctx)
+    if settings.get('inventory_account'):
+        info.append(f'حساب موجودی: {_obj_name(settings.get("inventory_account"))}')
+    if settings.get('costing_method'):
+        info.append(f'روش بها: {settings["costing_method"]}')
+
+    notes = []
+    if not money:
+        notes.append('هشدار: مجوز «دیدن ارزش ریالی موجودی» ندارید؛ ستون‌های ریالی در فایل نیامده‌اند.')
+    if settings.get('default_account_configured') is False:
+        notes.append('هشدار: حساب پیش‌فرضِ موجودی کالا تنظیم نشده — بخشی از موجودی به هیچ حسابی وصل نمی‌شود.')
+    if totals.get('unassigned'):
+        notes.append('هشدار: بخشی از موجودی به هیچ حسابِ موجودی وصل نیست (ردیف «بدون حسابِ موجودی»).')
+    if totals.get('unknown_movement_types'):
+        notes.append(f'هشدار: {totals["unknown_movement_types"]} تراکنش با نوع ناشناخته '
+                     'در محاسبٔ «اثر بی‌سند» لحاظ نشده است.')
+    if totals.get('has_diff'):
+        notes.append('هشدار: ماندهٔ انبار با ماندهٔ دفتر برابر نیست؛ ستون «بی‌دلیل» '
+                     'اختلافِ توضیح‌داده‌نشده است.')
+
+    # ایندکس ستون‌های پولی را موقع ساختن می‌شماریم، نه با ثابت: اگر روزی
+    # ستونی کم/اضافه شود، ``money`` جابه‌جا نمی‌شود و پول در ستون متنی
+    # نوشته نمی‌شود (و برعکس).
+    headers = ['کد', 'حساب']
+    money_cols = []
+    if money:
+        headers += ['ماندهٔ انبار', 'ماندهٔ دفتر', 'اختلاف']
+    headers += ['تراکنش', 'بی‌سند']
+    if money:
+        headers += ['بی‌دلیل']
+    headers += ['وضعیت']
+
+    def _acct_row(code, name, r):
+        row = [code, name]
+        if money:
+            money_cols.extend([len(row), len(row) + 1, len(row) + 2])
+            row += [r.get('stock_value'), r.get('ledger_balance'), r.get('gap')]
+        row += [r.get('movements'), r.get('unposted_count')]
+        if money:
+            money_cols.append(len(row))
+            row.append(r.get('unexplained'))
+        row.append('متوازن' if r.get('balanced') else 'دارای اختلاف')
+        return row
+
+    rows = []
+    for r in recon.get('accounts') or []:
+        acct = r.get('account')
+        rows.append(_acct_row(r.get('code') or '',
+                              r.get('name') or _obj_name(acct) or 'بدون حسابِ موجودی', r))
+    recon_totals = dict(totals)
+    recon_totals.setdefault('balanced', not totals.get('has_diff'))
+    totals_row = _acct_row('', 'جمع کل', recon_totals)
+
+    if money:
+        prod_headers = ['کالا', 'ارزش موجودی', 'اثر بی‌سند', 'تراکنش بی‌سند']
+        prod_money = (1, 2)
+        prod_rows = [[_obj_name(p.get('product')) or p.get('name') or '',
+                      p.get('stock_value'), p.get('unposted'), p.get('unposted_count')]
+                     for p in recon.get('by_product') or []]
+    else:
+        prod_headers = ['کالا', 'تراکنش بی‌سند']
+        prod_money = ()
+        prod_rows = [[_obj_name(p.get('product')) or p.get('name') or '',
+                      p.get('unposted_count')] for p in recon.get('by_product') or []]
+
+    wh_headers = ['انبار', 'مقدار']
+    wh_money = ()
+    if money:
+        wh_headers += ['ارزش', 'اثر بی‌سند']
+        wh_money = (2, 3)
+    wh_headers += ['تراکنش بی‌سند']
+    wh_rows = []
+    for w in recon.get('warehouses') or []:
+        row = [_obj_name(w.get('warehouse')), w.get('qty')]
+        if money:
+            row += [w.get('value'), w.get('unposted')]
+        row.append(w.get('unposted_count'))
+        wh_rows.append(row)
+
+    return [
+        {'name': 'مغایرت‌گیری حساب‌ها', 'headers': headers, 'rows': rows,
+         'money': tuple(money_cols), 'totals': totals_row, 'notes': notes, 'info': info},
+        {'name': 'علت‌یابی کالا', 'headers': prod_headers, 'rows': prod_rows,
+         'money': prod_money, 'totals': None, 'notes': notes, 'info': info},
+        {'name': 'علت‌یابی انبار', 'headers': wh_headers, 'rows': wh_rows,
+         'money': wh_money, 'totals': None, 'notes': notes, 'info': info},
+    ]

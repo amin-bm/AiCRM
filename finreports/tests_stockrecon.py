@@ -306,6 +306,11 @@ class StockReconViewTests(InventoryTestMixin, TestCase):
         page = r.content.decode()
         self.assertNotIn('ماندهٔ انبار</th>', page)   # ستونِ پولی اصلاً رندر نمی‌شود
         self.assertIn('پنهان', page)
+        # کارتِ «وضعیت» هم پول را پنهان می‌کند؛ ``totals.unexplained`` در این
+        # حالت ``None`` است و اگر پشتِ شرط نرود، رشتهٔ «None» خام در صفحه
+        # می‌نشیند («و None باقی می‌ماند»). پس هیچ «None»ی در پاسخ نباشد.
+        self.assertNotIn('None', page)
+        self.assertIn('تراکنشِ بی‌سند ثبت شده است', page)
 
     def test_with_stock_value_money_columns_are_rendered(self):
         self._grant('report.view', 'stock.value')
