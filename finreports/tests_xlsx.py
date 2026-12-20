@@ -77,6 +77,56 @@ class WorkbookTests(SimpleTestCase):
         self.assertNotEqual(ws['B5'].data_type, 'f')
         self.assertEqual(ws['A6'].value, 'جمع')
 
+    def test_flat_totals_row_is_normalized(self):
+        """رگرسیونِ باگِ ``totals`` تخت.
+
+        سازنده‌ها ``summary``/``totals`` را در دو شکل می‌نویسند (فهرستِ
+        ردیف‌ها یا خودِ یک ردیف). شکل تخت با ``Decimal`` داخلش باید
+        ``TypeError: 'int' object is not iterable`` بدهد و خروجیِ Excel
+        تراز را ۵۰۰ می‌کرد؛ حالا هر دو شکل یک ردیف درست می‌سازند و
+        پول در ستونِ خودش (و به‌صورت عدد) می‌نشیند.
+        """
+        spec = sheet()
+        spec['totals'] = ['جمع کل', '', Decimal('1000')]          # تخت
+        ws = openpyxl.load_workbook(io.BytesIO(self._bytes(spec))).worksheets[0]
+        # چیدمان: ۱ عنوان، ۲ زمان ساخت، ۳ خالی، ۴ سرتیتر، ۵ داده، ۶ جمع.
+        self.assertEqual(ws['A6'].value, 'جمع کل')
+        self.assertEqual(ws['C6'].value, 1000)
+        self.assertEqual(ws['C6'].number_format, xlsx.MONEY_FMT)
+        self.assertEqual(ws.max_row, 6)          # یک ردیف، نه یک حرف در هر ستون
+
+    def test_summary_and_totals_both_shapes(self):
+        """``_rows_of`` برای ``summary`` هم همان نرمال‌سازی را می‌کند."""
+        spec = sheet()
+        spec['summary'] = ['ماندهٔ اول دوره', '', Decimal('500')]
+        ws = openpyxl.load_workbook(io.BytesIO(self._bytes(spec))).worksheets[0]
+        self.assertEqual(ws['A4'].value, 'ماندهٔ اول دوره')
+        self.assertEqual(ws['C4'].value, 500)
+        self.assertEqual([c.value for c in ws[6]], ['کد', 'حساب', 'بدهکار'])
+
+    def test_trial_balance_sheets_flat_totals_end_to_end(self):
+        """خودِ ``trial_balance_sheets`` با دادهٔ واقعی فایل می‌سازد.
+
+        این تست دقیقاً همان مسیری است که در پروداکشن می‌ترکید (ترازِ
+        پر‌داده + ``?export=xlsx``)؛ سازنده را جدا از ویو می‌سنجد تا
+        رگرسیون دوباره بی‌صدا برنگردد.
+        """
+        ctx = {'tb': {'rows': [{'account': type('A', (), {'code': '1101', 'name': 'صندوق'})(),
+                                'debit': Decimal('1000'), 'credit': Decimal('0'),
+                                'balance': Decimal('1000'), 'balance_type': 'debtor'}],
+                      'total_debit': Decimal('1000'), 'total_credit': Decimal('0'),
+                      'balanced': True, 'foreign_account_lines': 0}}
+        sheets = xlsx.trial_balance_sheets(ctx)
+        self.assertTrue(sheets)
+        ws = openpyxl.load_workbook(io.BytesIO(self._bytes(sheets[0]))).worksheets[0]
+        # سطرهای summary چیدمان را پایین می‌برند، پس سطر جمع را می‌جوییم.
+        total_row = next(r[0].row for r in ws.iter_rows(max_col=1)
+                         if r[0].value == 'جمع کل')
+        self.assertEqual(ws.cell(total_row - 1, 1).value, '1101')   # سطر داده
+        self.assertEqual(ws.cell(total_row - 1, 3).value, 1000)
+        self.assertEqual(ws.cell(total_row, 3).value, 1000)         # سطر جمع
+        self.assertEqual(ws.cell(total_row, 4).value, 0)
+
 
 class ExportViewTests(LedgerTestMixin, TestCase):
     """مسیر کامل: فایل واقعی + نشکستن مسیر HTML + گیت مجوز."""

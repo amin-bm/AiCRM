@@ -107,6 +107,27 @@ def _width(value):
     return len(str(value)) if value is not None else 0
 
 
+def _rows_of(spec, key):
+    """``summary``/``totals`` را به «فهرستِ ردیف‌ها» نرمال می‌کند.
+
+    دو شکل پذیرفته است: فهرستِ ردیف‌ها (``[[...], [...]]``) یا خودِ یک
+    ردیف (``[...]``). شکل دوم یک باگ *خاموش* بود: ``trial_balance_sheets``
+    ردیف تخت می‌فرستاد، ``build`` آن را فهرست ردیف‌ها می‌پنداشت و
+    ``enumerate(line)`` یا روی رشته حروف را در ستون‌های جدا می‌نشاند یا
+    روی ``Decimal`` با ``TypeError: 'int' object is not iterable`` می‌ترکید —
+    یعنی خروجیِ Excel ترازِ پر‌داده با ۵۰۰ جواب می‌داد. با نرمال‌کردن در
+    یک‌جا، هر دو شکلِ سازنده‌ها کار می‌کنند و سازندهٔ جدید هم نمی‌تواند
+    همین را تکرار کند.
+    """
+    value = spec.get(key)
+    if not value:
+        return []
+    first = value[0]
+    if isinstance(first, (list, tuple)):
+        return list(value)
+    return [list(value)]
+
+
 def build(sheets, company=None, title='', notes=()):
     """``sheets`` → ``Workbook``.
 
@@ -152,7 +173,7 @@ def build(sheets, company=None, title='', notes=()):
         row += 1                                   # یک ردیف خالی پیش از جدول
 
         # ``summary`` بین متادیتا و جدول: Bold و هم‌فرمت با ستون پولی.
-        for line in spec.get('summary') or []:
+        for line in _rows_of(spec, 'summary'):
             for col, value in enumerate(line, start=1):
                 cell = ws.cell(row=row, column=col)
                 num = _num(value) if (col - 1) in money else None
@@ -187,7 +208,7 @@ def build(sheets, company=None, title='', notes=()):
                     _put_text(cell, _text(value))
                 cell.border = _BOX
 
-        for line in spec.get('totals') or []:
+        for line in _rows_of(spec, 'totals'):
             row += 1
             for col, value in enumerate(line, start=1):
                 cell = ws.cell(row=row, column=col)
@@ -203,8 +224,8 @@ def build(sheets, company=None, title='', notes=()):
             letter = get_column_letter(col)
             wide = max([_width(headers[col - 1])] +
                        [_width(r[col - 1]) for r in (spec.get('rows') or []) if len(r) >= col] +
-                       [_width(x[col - 1]) for x in (spec.get('summary') or []) if len(x) >= col] +
-                       [_width(t[col - 1]) for t in (spec.get('totals') or []) if len(t) >= col])
+                       [_width(x[col - 1]) for x in _rows_of(spec, 'summary') if len(x) >= col] +
+                       [_width(t[col - 1]) for t in _rows_of(spec, 'totals') if len(t) >= col])
             ws.column_dimensions[letter].width = min(max(wide + 2, 10), 46)
     return wb
 
@@ -256,8 +277,8 @@ def trial_balance_sheets(ctx):
                      {'debtor': 'بدهکار', 'creditor': 'بستانکار'}.get(r.get('balance_type'), 'صفر')])
     totals = None
     if tb.get('rows'):
-        totals = ['جمع کل', '', tb.get('total_debit'), tb.get('total_credit'), '',
-                  'تراز است' if tb.get('balanced') else 'عدم توازن!']
+        totals = [['جمع کل', '', tb.get('total_debit'), tb.get('total_credit'), '',
+                   'تراز است' if tb.get('balanced') else 'عدم توازن!']]
     notes = []
     if not rows:
         notes.append('هشدار: داده‌ای برای این فیلتر وجود ندارد (حسابِ بدون مانده در تراز نمی‌آید).')
