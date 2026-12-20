@@ -112,7 +112,14 @@ def build(sheets, company=None, title='', notes=()):
 
     هر برگه dict است با کلیدهای: ``name``, ``headers``, ``rows``
     (فهرستِ فهرست‌ها)، اختیاری ``money`` (ایندکس‌های ستون پولی)،
-    ``totals`` (ردیف جمع، هم‌طول با ``headers``) و ``notes`` (هشدارها).
+    ``summary`` (ردیف‌های *بالای* جدول، مثل «ماندهٔ اول دوره»)،
+    ``totals`` (ردیف جمع، هم‌طول با ``headers``)، ``notes`` (هشدارها)
+    و ``info`` (خطوط اطلاعاتی بی‌هشدار مثل سال مالی/شخص/تا تاریخ).
+
+    چرا ``summary`` جدا از ``rows`` است: دفتر معین با «ماندهٔ اول دوره»
+    شروع می‌شود و آن ردیف *قلمِ دوره نیست*؛ اگر در ``rows`` برود کاربر
+    در اکسل فیلتر می‌زند و ماندهٔ اول را هم یک تراکنش می‌شمارد. جدا
+    بودنش یعنی از جدول، فقط قلم‌های واقعی داده می‌شود.
 
     سربرگ هر برگه یک بلوک متادیتاست (شرکت، گزارش، زمان ساخت) که *قبل* از
     جدول نوشته می‌شود؛ ``freeze_panes`` روی ردیف بعد از هدر تنظیم می‌شود تا
@@ -139,7 +146,26 @@ def build(sheets, company=None, title='', notes=()):
         for note in list(notes) + list(spec.get('notes') or []):
             ws.cell(row=row, column=1, value=_text(note)).font = _WARN_FONT
             row += 1
+        for line in spec.get('info') or []:
+            ws.cell(row=row, column=1, value=_text(line)).font = _META_FONT
+            row += 1
         row += 1                                   # یک ردیف خالی پیش از جدول
+
+        # ``summary`` بین متادیتا و جدول: Bold و هم‌فرمت با ستون پولی.
+        for line in spec.get('summary') or []:
+            for col, value in enumerate(line, start=1):
+                cell = ws.cell(row=row, column=col)
+                num = _num(value) if (col - 1) in money else None
+                if num is not None:
+                    _put_number(cell, num)
+                    cell.alignment = Alignment(horizontal='right')
+                else:
+                    _put_text(cell, _text(value))
+                cell.font = _TOTAL_FONT
+                cell.border = _BOX
+            row += 1
+        if spec.get('summary'):
+            row += 1
 
         head_row = row
         for col, head in enumerate(headers, start=1):
@@ -177,6 +203,7 @@ def build(sheets, company=None, title='', notes=()):
             letter = get_column_letter(col)
             wide = max([_width(headers[col - 1])] +
                        [_width(r[col - 1]) for r in (spec.get('rows') or []) if len(r) >= col] +
+                       [_width(x[col - 1]) for x in (spec.get('summary') or []) if len(x) >= col] +
                        [_width(t[col - 1]) for t in (spec.get('totals') or []) if len(t) >= col])
             ws.column_dimensions[letter].width = min(max(wide + 2, 10), 46)
     return wb
@@ -244,3 +271,72 @@ def trial_balance_sheets(ctx):
     return [{'name': 'تراز آزمایشی',
              'headers': ['کد', 'حساب', 'بدهکار', 'بستانکار', 'مانده', 'نوع مانده'],
              'rows': rows, 'money': (2, 3, 4), 'totals': totals, 'notes': notes}]
+
+
+def account_ledger_sheets(ctx):
+    """برگهٔ «گردش حساب» از کانتکستِ همان صفحه.
+
+    دو تصمیم که عمدی‌اند:
+
+    1. **ماندهٔ اول دوره سطرِ جدول نیست**؛ در ``summary`` (بالای جدول) می‌نشیند.
+       اگر جزو ``rows`` بود، فیلترِ اکسل آن را هم «یک قلم» می‌شمرد و جمعِ
+       ستون‌ها را خراب می‌کرد — کاربر با AutoFilter دقیقاً همان چیزی را
+       می‌گرفت که نمی‌خواست.
+    2. **شمارهٔ سند متن است، نه عدد.** شمارهٔ سند شناسه است نه اندازه؛ عدد
+       شدنش صفرهای پیشرو را می‌خورد (``0012`` ← ``12``) و ``1-100`` را هم به
+       تاریخ تبدیل می‌کند. پس بیرون از ``money`` می‌ماند و ``_put_text``
+       آن را متن نگه می‌دارد.
+    """
+    st = ctx.get('statement') or {}
+    account = ctx.get('account')
+    party = ctx.get('party')
+    fy = ctx.get('fiscal_year')
+    as_of = ctx.get('as_of')
+
+    rows = []
+    for r in st.get('rows') or []:
+        line = r.get('line')
+        voucher = r.get('voucher')
+        rows.append([
+            r.get('date'),
+            getattr(voucher, 'number', None) or (voucher.pk if voucher else ''),
+            getattr(line, 'description', '') or getattr(voucher, 'description', ''),
+            getattr(r.get('party'), 'name', '') or '—',
+            r.get('debit'), r.get('credit'), r.get('running'),
+            {'debtor': 'بدهکار', 'creditor': 'بستانکار', 'zero': 'صفر'}.get(r.get('sign'), 'صفر'),
+        ])
+
+    summary = [['ماندهٔ اول دوره', '', '', '', '', '',
+                st.get('opening'),
+                {'debtor': 'بدهکار', 'creditor': 'بستانکار', 'zero': 'صفر'}.get(
+                    st.get('opening_type'), 'صفر')]]
+    totals = [['ماندهٔ پایان دوره', '', '', '', st.get('total_debit'), st.get('total_credit'),
+               st.get('closing'),
+               {'debtor': 'بدهکار', 'creditor': 'بستانکار', 'zero': 'صفر'}.get(
+                   st.get('closing_type'), 'صفر')]]
+
+    # خطوط اطلاعاتی (نه هشدار): چه چیزی export شده تا فایل بعداً بی‌توضیح
+    # در یک پوشه گم نشود. با فونت متا، نه فونت قرمز هشدار.
+    info = []
+    if account is not None:
+        info.append(f'حساب: {account.code} — {account.name}')
+    if fy is not None:
+        info.append(f'سال مالی: {fy.name} ({fy.start_date} تا {fy.end_date})')
+    if party is not None:
+        info.append(f'شخص: {party.name}')
+    if as_of:
+        info.append(f'تا تاریخ: {as_of}')
+
+    notes = []
+    if not st.get('equation_ok', True):
+        notes.append('هشدار: ماندهٔ پایانی با گردش دوره نمی‌خواند — فایل را قبل از استفاده بررسی کنید.')
+    if st.get('empty'):
+        notes.append('هشدار: برای این حساب در این فیلتر گردش یا مانده‌ای ثبت نشده است.')
+    if fy is None:
+        notes.append('هشدار: سال مالی انتخاب نشده؛ گردش همهٔ دوره‌هاست.')
+
+    name = f'{account.code} {account.name}' if account is not None else 'گردش حساب'
+    return [{'name': name,
+             'headers': ['تاریخ', 'سند', 'شرح', 'شخص', 'بدهکار', 'بستانکار', 'ماندهٔ بعد از قلم', 'نوع مانده'],
+             'rows': rows, 'money': (4, 5, 6),
+             'summary': summary, 'totals': totals, 'notes': notes, 'info': info}]

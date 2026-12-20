@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """تستِ خروجی Excel گزارش‌ها (منطبق با API واقعی ``services/xlsx.py``)."""
 import io
+from datetime import date
 from decimal import Decimal
 
 import uuid
@@ -12,6 +13,7 @@ from django.urls import reverse
 
 from accounts.models import CompanyMember, Role, Status
 from ledger.models import AccountRole, MemberAccess
+from ledger.services.vouchers import finalize_voucher
 from ledger.tests import LedgerTestMixin
 
 from .services import xlsx
@@ -137,3 +139,162 @@ class ExportViewTests(LedgerTestMixin, TestCase):
         self._grant(['report.view'])          # دیدن بله، بیرون‌بردن نه
         r = self.client.get(self.url, {'export': 'xlsx'})
         self.assertEqual(r.status_code, 403)
+
+
+class AccountLedgerXlsxTests(LedgerTestMixin, TestCase):
+    """خروجی Excelِ دفتر معین: اعداد پولی، شمارهٔ سندِ *متنی*، و ردود صریح."""
+
+    def setUp(self):
+        super().setUp()
+        self.url = reverse('finreports:account_ledger')
+        self._grant(['report.view', 'report.export'])
+        self.voucher = self.make_voucher(
+            [(self.bank, Decimal('1000'), Decimal('0')),
+             (self.sales, Decimal('0'), Decimal('1000'))],
+            when=date(2026, 4, 10))
+        self.voucher = finalize_voucher(self.voucher, self.user)
+
+    def _grant(self, perms):
+        self.user.is_superuser = False
+        self.user.save()
+        member, _ = CompanyMember.objects.get_or_create(
+            user=self.user, company=self.company,
+            defaults={'role': Role.EMPLOYEE, 'status': Status.ACTIVE})
+        member.role, member.status = Role.EMPLOYEE, Status.ACTIVE
+        member.save(update_fields=['role', 'status'])
+        role = AccountRole.objects.create(
+            company=self.company, name=f'نقش تست {uuid.uuid4().hex[:8]}',
+            permissions=list(perms))
+        MemberAccess.objects.filter(member=member).delete()
+        MemberAccess.objects.create(member=member, role=role)
+        self.client.force_login(self.user)
+
+    def _sheet(self, **params):
+        # ``?account=`` کلیدِ اصلی است نه کد؛ ``resolve_account`` عدد را به
+        # ``pk`` می‌سپارد. پارامتر را مثل خودِ صفحه با pk می‌سازیم وگرنه ویو
+        # حساب را «انتخاب‌نشده» می‌بیند و ۴۰۰ می‌دهد.
+        params.setdefault('account', self.bank.pk)
+        params.setdefault('fy', self.fy.pk)
+        params['export'] = 'xlsx'
+        r = self.client.get(self.url, params)
+        self.assertEqual(r.status_code, 200)
+        return openpyxl.load_workbook(io.BytesIO(r.content)).worksheets[0]
+
+    @staticmethod
+    def _header_row(ws):
+        for row in ws.iter_rows(min_col=1, max_col=1):
+            if row[0].value == 'تاریخ':
+                return row[0].row
+        raise AssertionError('سربرگ «تاریخ» در فایل نیست')
+
+    def _column(self, ws, name):
+        head = self._header_row(ws)
+        for cell in ws[head]:
+            if cell.value == name:
+                return cell.column
+        raise AssertionError(f'ستون «{name}» نیست')
+
+    def _column_cells(self, ws, col):
+        """سلول‌های یک ستون. ``ws[عدد]`` در openpyxl *ردیف* می‌دهد نه ستون،
+        پس ستون را فقط با ``iter_rows`` می‌خوانیم."""
+        return [row[0] for row in ws.iter_rows(min_col=col, max_col=col)]
+
+    def _totals_row(self, ws):
+        """ردیفِ پایانی (ماندهٔ پایان دوره) مثل ``tfoot`` صفحه."""
+        for row in ws.iter_rows(min_col=1, max_col=1):
+            if row[0].value == 'ماندهٔ پایان دوره':
+                return row[0].row
+        raise AssertionError('ردیف «ماندهٔ پایان دوره» نیست')
+
+    def test_download_and_sheet_title(self):
+        ws = self._sheet()
+        self.assertIn(self.bank.code, ws.title)        # «۱۱۰۱ — بانک»
+
+    def test_header_order_matches_screen(self):
+        ws = self._sheet()
+        head = self._header_row(ws)
+        got = [c.value for c in ws[head] if c.value]
+        # همان سربرگ‌های ``account_ledger.html`` به همان ترتیب
+        self.assertEqual(got[:7], ['تاریخ', 'سند', 'شرح', 'شخص', 'بدهکار',
+                                   'بستانکار', 'ماندهٔ بعد از قلم'])
+        # و یک ستون اضافه که فقط در اکسل معنا دارد: روی صفحه جهت مانده با
+        # *رنگ* نشان داده می‌شود و رنگ به Excel نمی‌آید، پس متن‌اش می‌آید.
+        self.assertEqual(got[7:], ['نوع مانده'])
+
+    def test_voucher_number_is_text_not_number(self):
+        """شمارهٔ سند نباید به عدد تبدیل شود: ``۰۰۱۲`` نمی‌شود ``12`` و
+        ``B/1403/5`` هم اصلاً عدد نیست. ستونِ متنی، متنی می‌ماند."""
+        ws = self._sheet()
+        head, tot = self._header_row(ws), self._totals_row(ws)
+        col = self._column(ws, 'سند')
+        cells = [c for c in self._column_cells(ws, col) if head < c.row < tot]
+        self.assertTrue(cells)
+        self.assertEqual(str(self.voucher.number), str(cells[0].value))
+        for c in cells:
+            if c.value:
+                self.assertNotEqual(c.data_type, 'n')
+
+    def test_amounts_are_numeric_and_formatted(self):
+        ws = self._sheet()
+        col = self._column(ws, 'بدهکار')
+        cells = [c for c in self._column_cells(ws, col)
+                 if self._header_row(ws) < c.row < self._header_row(ws) + 3]
+        got = [c.value for c in cells if isinstance(c.value, (int, float))
+               and c.number_format == xlsx.MONEY_FMT]
+        self.assertIn(1000, got)
+
+    def test_opening_above_table_totals_below(self):
+        """ماندهٔ اول دوره *بالای* جدول است و ماندهٔ پایان *زیر* آن — همان‌جا
+        که در صفحه است. بودنِ ردیف اول *بیرونِ* محدودهٔ داده مهم است: هر سطر
+        که چسبیده به قلم‌ها باشد، AutoFilter آن را «یک قلم» می‌شمارد."""
+        ws = self._sheet()
+        head = self._header_row(ws)
+        labels = {r[0].row: r[0].value
+                  for r in ws.iter_rows(min_col=1, max_col=1) if r[0].value}
+        self.assertEqual(labels.get(1), 'گردش حساب')          # عنوان در A1
+        self.assertIn('ماندهٔ اول دوره',
+                      [v for r, v in labels.items() if r < head])
+        self.assertEqual(labels[self._totals_row(ws)], 'ماندهٔ پایان دوره')
+        self.assertGreater(self._totals_row(ws), head)
+
+    def test_totals_row_sums(self):
+        ws = self._sheet()
+        row = self._totals_row(ws)
+        self.assertEqual(ws.cell(row=row, column=self._column(ws, 'بدهکار')).value, 1000)
+        self.assertEqual(ws.cell(row=row, column=self._column(ws, 'بستانکار')).value, 0)
+        self.assertEqual(
+            ws.cell(row=row, column=self._column(ws, 'ماندهٔ بعد از قلم')).value, 1000)
+
+    def test_no_account_refused(self):
+        """بدون حساب، فایل بی‌معنا نمی‌سازیم: ۴۰۰ با پیام."""
+        r = self.client.get(self.url, {'export': 'xlsx', 'fy': self.fy.pk})
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('حساب', r.content.decode('utf-8'))
+
+    def test_bad_filter_refused(self):
+        r = self.client.get(self.url, {'account': '999999', 'export': 'xlsx',
+                                       'fy': self.fy.pk})
+        self.assertEqual(r.status_code, 400)
+
+    def test_export_requires_perm(self):
+        self._grant(['report.view'])
+        r = self.client.get(self.url, {'account': self.bank.pk,
+                                       'export': 'xlsx', 'fy': self.fy.pk})
+        self.assertEqual(r.status_code, 403)
+
+    def test_button_only_with_account_and_perm(self):
+        """دکمه فقط وقتی معنا دارد که حسابی انتخاب شده باشد."""
+        self._grant(['report.view', 'report.export'])
+        # بدون حسابِ انتخاب‌شده نه دکمه‌ای هست نه لینکی با ``export=xlsx``.
+        body = self.client.get(self.url).content.decode()
+        self.assertNotIn('خروجی Excel', body)
+        self.assertNotIn('export=xlsx', body)
+        body = self.client.get(self.url, {'account': self.bank.pk,
+                                          'fy': self.fy.pk}).content.decode()
+        self.assertIn('خروجی Excel', body)
+        self.assertIn('export=xlsx', body)
+        # لینکِ خروجی باید فیلترِ جاری را با خود ببرد، وگرنه فایلِ بی‌حساب می‌گیریم.
+        self.assertIn(f'account={self.bank.pk}', body)
+        self._grant(['report.view'])
+        self.assertNotIn('خروجی Excel',
+                         self.client.get(self.url, {'account': self.bank.pk}).content.decode())

@@ -7,6 +7,7 @@
   {% if company %}<p class="muted">شرکت: {{ company.name }}{% if fiscal_year %} — سال مالی {{ fiscal_year.name }} ({{ fiscal_year.start_date }} تا {{ fiscal_year.end_date }}){% endif %}</p>{% endif %}
   <div class="report-actions">
     <button class="btn btn-ghost" onclick="window.print()">چاپ</button>
+    {% if can_export and account and not selected_error %}<a class="btn btn-ghost" href="{% href 'finreports:account_ledger' export='xlsx' %}">خروجی Excel</a>{% endif %}
     <a class="btn btn-ghost" href="{% href 'finreports:trial_balance' fy=fiscal_year.pk %}">تراز آزمایشی</a>
     <a class="btn btn-ghost" href="{% href 'finreports:journal' fy=fiscal_year.pk %}">روزنامهٔ کل</a>
     <a class="btn btn-ghost" href="{% url 'finreports:hub' %}">گزارش‌ها</a>

@@ -131,6 +131,17 @@ def account_ledger_view(request):
         company, fy, account, party=party, as_of=as_of)
     ctx['party_options'] = (account_ledger.party_rows(company, fy, account)
                             if account is not None else [])
+
+    # خروجی Excel. دو حالت را صریح رد می‌کنیم به‌جای تولید فایل بی‌محتوا:
+    # فیلتر خراب (به‌جای عدد بی‌ربط خطا می‌فروشیم) و حسابِ انتخاب‌نشده
+    # (صفحه خودش می‌گوید «یک حساب انتخاب کنید»؛ فایلِ بی‌برگه زشت‌تر است).
+    if xlsx.wants(request):
+        if ctx['selected_error']:
+            return xlsx.refuse('فیلتر صفحه معتبر نیست؛ اول خطاهای بالای صفحه را رفع کنید.')
+        if account is None:
+            return xlsx.refuse('حسابی انتخاب نشده است.')
+        return xlsx.export(request, user, company, 'گردش حساب',
+                           xlsx.account_ledger_sheets(ctx), f'ledger-{account.code}')
     return render(request, 'finreports/account_ledger.html', ctx)
 
 
