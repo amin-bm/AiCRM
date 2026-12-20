@@ -1,0 +1,246 @@
+# -*- coding: utf-8 -*-
+"""خروجی Excel برای گزارش‌های مالی (``?export=xlsx``).
+
+چرا xlsx و نه CSV: کاربرِ مالی فایل را در اکسل *جمع* می‌زند و فیلتر می‌کند.
+CSV این دو را نمی‌دهد: عدد متن می‌شود (``SUM`` کار نمی‌کند) و راست‌چین/RTL
+منتقل نمی‌شود. xlsx سه چیز اضافه می‌دهد: عددِ واقعی، ``rightToLeft`` و یک
+سربرگ متادیتا (شرکت/سال مالی/زمان ساخت/هشدارها) تا فایلِ دانلودشده چند روز
+بعد بی‌زمینه نماند و کسی عددِ بدونِ قید و شرط را به‌عنوان واقعیت نبیند.
+
+قواعد:
+- مجوز: ``report.export`` — نه ``report.view``. دیدنِ صفحه به‌تنهایی حقِ
+  بیرون‌بردنِ داده از سیستم نیست؛ گیت *سمت سرور* چک می‌شود.
+- هر سلولِ متنی صریحاً متن نوشته می‌شود (``set_explicit_value``) تا نامِ
+  حسابی مثل ``=1+1`` یا ``@SUM(...)`` در اکسل به فرمول تبدیل و اجرا نشود
+  (formula injection).
+- ``Decimal`` → ``int``/``float``؛ فرمت ``#,##0.00`` نمایش را تضمین می‌کند.
+- نام برگه به ۳۱ کاراکتر و کاراکترهای ممنوعِ اکسل (``[]:*?/\\``) کوتاه
+  می‌شود، وگرنه اکسل فایل را «خراب» باز می‌کند.
+"""
+import io
+from decimal import Decimal, InvalidOperation
+from urllib.parse import quote
+
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.http import HttpResponse
+from django.utils import timezone
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.utils import get_column_letter
+
+CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+PERM_EXPORT = 'report.export'
+MONEY_FMT = '#,##0.00'
+
+_HEAD_FILL = PatternFill('solid', fgColor='1F3864')
+_HEAD_FONT = Font(bold=True, color='FFFFFF')
+_META_FONT = Font(color='555555', size=10)
+_WARN_FONT = Font(bold=True, color='9C0006')
+_TITLE_FONT = Font(bold=True, size=14)
+_TOTAL_FONT = Font(bold=True)
+_THIN = Side(style='thin', color='BFBFBF')
+_BOX = Border(left=_THIN, right=_THIN, top=_THIN, bottom=_THIN)
+
+_FORBIDDEN = '[]:*?/\\'
+
+
+def wants(request):
+    """آیا کاربر ``?export=xlsx`` خواسته است؟"""
+    return (request.GET.get('export') or '') == 'xlsx'
+
+
+def sheet_title(name):
+    """نامِ بی‌خطرِ برگه: ≤۳۱ کاراکتر، بدون ``[]:*?/\\`` و بدون تکراریِ تهی."""
+    out = ''.join(c for c in str(name) if c not in _FORBIDDEN).strip()
+    return (out or 'گزارش')[:31]
+
+
+def _num(value):
+    """``Decimal`` → ``int``/``float``؛ هر چیز غیرعددی → ``None``.
+
+    پول باید *عدد* نوشته شود نه متن؛ ولی رشتهٔ خالی یا ``'-'`` (مثل
+    «بدون عدد» در ستون پولیِ بی‌مجوز) نباید به صفر تبدیل شود — آن سلول
+    خالی می‌ماند تا صفرِ واقعی از «داده نشده» جدا بماند.
+    """
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, Decimal):
+        if value == value.to_integral_value():
+            return int(value)
+        return float(value)
+    if isinstance(value, (int, float)):
+        return value
+    try:
+        d = Decimal(str(value).strip().replace(',', ''))
+    except (InvalidOperation, AttributeError, TypeError, ValueError):
+        return None
+    return _num(d)
+
+
+def _text(value):
+    if value is None:
+        return ''
+    return value if isinstance(value, str) else str(value)
+
+
+def _put_number(cell, num):
+    """عددیِ *قطعاً* عددی: رشتهٔ «۱۲۳» هم در اکسل جمع می‌شود، نه متن."""
+    cell.value = num
+    cell.data_type = 'n'
+    cell.number_format = MONEY_FMT
+
+
+def _put_text(cell, text):
+    """متنی که هرگز فرمول نمی‌شود.
+
+    defense در سمت سرور: نام حساب یا شرح سند که با ``=``/``+``/``-``/``@``
+    شروع شود، با ``data_type='s'`` در فایل به‌صورت رشته نوشته می‌شود و اکسل
+    هنگام بازکردن فایل آن را اجرا نمی‌کند (formula injection). openpyxl با
+    ``cell.value = ...`` نوع را خودش حدس می‌زند، پس نوع را *بعدش* ست می‌کنیم.
+    """
+    cell.value = text
+    cell.data_type = 's'
+
+
+def _width(value):
+    return len(str(value)) if value is not None else 0
+
+
+def build(sheets, company=None, title='', notes=()):
+    """``sheets`` → ``Workbook``.
+
+    هر برگه dict است با کلیدهای: ``name``, ``headers``, ``rows``
+    (فهرستِ فهرست‌ها)، اختیاری ``money`` (ایندکس‌های ستون پولی)،
+    ``totals`` (ردیف جمع، هم‌طول با ``headers``) و ``notes`` (هشدارها).
+
+    سربرگ هر برگه یک بلوک متادیتاست (شرکت، گزارش، زمان ساخت) که *قبل* از
+    جدول نوشته می‌شود؛ ``freeze_panes`` روی ردیف بعد از هدر تنظیم می‌شود تا
+    با اسکرول، سرتیترهای ستون‌ها گم نشوند.
+    """
+    wb = Workbook()
+    stamp = timezone.localtime().strftime('%Y-%m-%d %H:%M')
+    for i, spec in enumerate(sheets):
+        ws = wb.active if i == 0 else wb.create_sheet()
+        ws.title = sheet_title(spec.get('name') or title)
+        ws.sheet_view.rightToLeft = True          # جهت راست‌به‌چپِ شیت
+        headers = [_text(h) for h in spec.get('headers') or []]
+        money = set(spec.get('money') or [])
+
+        row = 1
+        c = ws.cell(row=row, column=1, value=_text(title))
+        c.font = _TITLE_FONT
+        row += 1
+        if company is not None:
+            ws.cell(row=row, column=1, value=f'شرکت: {_text(company.name)}').font = _META_FONT
+            row += 1
+        ws.cell(row=row, column=1, value=f'ساخته‌شده: {stamp}').font = _META_FONT
+        row += 1
+        for note in list(notes) + list(spec.get('notes') or []):
+            ws.cell(row=row, column=1, value=_text(note)).font = _WARN_FONT
+            row += 1
+        row += 1                                   # یک ردیف خالی پیش از جدول
+
+        head_row = row
+        for col, head in enumerate(headers, start=1):
+            c = ws.cell(row=head_row, column=col)
+            _put_text(c, head)
+            c.fill, c.font, c.border = _HEAD_FILL, _HEAD_FONT, _BOX
+            c.alignment = Alignment(horizontal='center', vertical='center')
+        ws.freeze_panes = ws.cell(row=head_row + 1, column=1).coordinate
+
+        for line in spec.get('rows') or []:
+            row += 1
+            for col, value in enumerate(line, start=1):
+                cell = ws.cell(row=row, column=col)
+                num = _num(value) if (col - 1) in money else None
+                if num is not None:
+                    _put_number(cell, num)
+                    cell.alignment = Alignment(horizontal='right')
+                else:
+                    _put_text(cell, _text(value))
+                cell.border = _BOX
+
+        for line in spec.get('totals') or []:
+            row += 1
+            for col, value in enumerate(line, start=1):
+                cell = ws.cell(row=row, column=col)
+                num = _num(value) if (col - 1) in money else None
+                if num is not None:
+                    _put_number(cell, num)
+                else:
+                    _put_text(cell, _text(value))
+                cell.font = _TOTAL_FONT
+                cell.border = Border(left=_THIN, right=_THIN, top=_THIN, bottom=_THIN)
+
+        for col in range(1, len(headers) + 1):
+            letter = get_column_letter(col)
+            wide = max([_width(headers[col - 1])] +
+                       [_width(r[col - 1]) for r in (spec.get('rows') or []) if len(r) >= col] +
+                       [_width(t[col - 1]) for t in (spec.get('totals') or []) if len(t) >= col])
+            ws.column_dimensions[letter].width = min(max(wide + 2, 10), 46)
+    return wb
+
+
+def export(request, user, company, title, sheets, filename_base, notes=()):
+    """``HttpResponse`` یک فایل xlsx — با گیت ``report.export``.
+
+    گیت اینجا است و نه در ویو، چون هشت ویو یک‌جا به این تابع وصل می‌شوند و
+    مجوزِ خروجی نباید با «دیدن صفحه» اشتباه شود. بدون مجوز ``403``.
+    """
+    from ledger.services.access import user_can
+    if not user_can(user, company, PERM_EXPORT):
+        raise PermissionDenied
+    buf = io.BytesIO()
+    build(sheets, company=company, title=title, notes=notes).save(buf)
+    resp = HttpResponse(buf.getvalue(), content_type=CONTENT_TYPE)
+    slug = ''.join(ch if ch.isalnum() or ch in '-_.' else '-' for ch in str(filename_base))
+    fa = quote(f'{title}.xlsx')
+    resp['Content-Disposition'] = (f"attachment; filename=\"{slug or 'report'}.xlsx\"; "
+                                   f"filename*=UTF-8''{fa}")
+    resp['Cache-Control'] = 'no-store'            # دادهٔ مالی کش نمی‌شود
+    return resp
+
+
+def refuse(reason=''):
+    """«خروجی ندارم» — عددِ بی‌ربط نمی‌سازیم.
+
+    وقتی فیلترِ صفحه خراب است (``selected_error``) یا سال مالی انتخاب نشده،
+    فایلِ خالی/بی‌ربط از یک پیغامِ صریح بدتر است: کاربر فکر می‌کند داده نیست.
+    """
+    return HttpResponse(f'خروجی Excel ممکن نیست: {reason}',
+                        content_type='text/plain; charset=utf-8', status=400)
+
+
+def trial_balance_sheets(ctx):
+    """برگه‌های تراز آزمایشی از کانتکستِ همان صفحه (فیلترها یکی‌اند).
+
+    وقتی داده‌ای نیست هم یک برگه برمی‌گردانیم (با هشدار)، نه فهرست خالی:
+    ``build`` با فهرست خالی یک شیتِ پیش‌فرضِ بی‌اسم می‌سازد و کاربر فایل
+    بی‌محتوایی می‌گیرد که هیچ‌جا در اکسل توضیحی در آن نیست.
+    """
+    tb = ctx.get('tb') or {}
+    fy = tb.get('fiscal_year')
+    rows = []
+    for r in tb.get('rows') or []:
+        acct = r.get('account')
+        rows.append([getattr(acct, 'code', ''), getattr(acct, 'name', ''),
+                     r.get('debit'), r.get('credit'), r.get('balance'),
+                     {'debtor': 'بدهکار', 'creditor': 'بستانکار'}.get(r.get('balance_type'), 'صفر')])
+    totals = None
+    if tb.get('rows'):
+        totals = ['جمع کل', '', tb.get('total_debit'), tb.get('total_credit'), '',
+                  'تراز است' if tb.get('balanced') else 'عدم توازن!']
+    notes = []
+    if not rows:
+        notes.append('هشدار: داده‌ای برای این فیلتر وجود ندارد (حسابِ بدون مانده در تراز نمی‌آید).')
+    if not tb.get('balanced'):
+        notes.append('هشدار: تراز بدهکار و بستانکار برابر نیست — فایل را قبل از استفاده بررسی کنید.')
+    if fy is None:
+        notes.append('هشدار: سال مالی انتخاب نشده؛ اعداد مربوط به همهٔ دوره‌هاست.')
+    if tb.get('foreign_account_lines'):
+        notes.append(f"هشدار: {tb['foreign_account_lines']} قلم به حسابِ متعلق به شرکت دیگری "
+                     f'اشاره می‌کند ({tb.get("foreign_amount")}).')
+    return [{'name': 'تراز آزمایشی',
+             'headers': ['کد', 'حساب', 'بدهکار', 'بستانکار', 'مانده', 'نوع مانده'],
+             'rows': rows, 'money': (2, 3, 4), 'totals': totals, 'notes': notes}]

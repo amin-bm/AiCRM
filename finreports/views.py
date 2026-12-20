@@ -10,10 +10,11 @@ from accounts.models import CompanyMember
 from companies.models import Company
 from ledger.services.access import user_can
 
-from .services import account_ledger, cashbank, journal, reports, stockrecon, stockval
+from .services import account_ledger, cashbank, journal, reports, stockrecon, stockval, xlsx
 
 PERM_VIEW = 'report.view'
 PERM_FIN = 'report.financial'
+PERM_EXPORT = 'report.export'   # خروجی اکسل: از «دیدن صفحه» جداست
 
 
 def _resolve_company(request, user):
@@ -38,6 +39,7 @@ def _context(request, user):
     ctx = {
         'company': company,
         'can_financial': bool(company) and user_can(user, company, PERM_FIN),
+        'can_export': bool(company) and user_can(user, company, PERM_EXPORT),
         'fiscal_years': reports.company_fiscal_years(company),
     }
     ctx['fiscal_year'] = reports.resolve_fiscal_year(company, request.GET.get('fy'))
@@ -79,6 +81,9 @@ def trial_balance(request):
     if err:
         return err
     ctx['tb'] = reports.get_trial_balance(company, ctx['fiscal_year'])
+    if xlsx.wants(request):
+        return xlsx.export(request, user, company, 'تراز آزمایشی',
+                           xlsx.trial_balance_sheets(ctx), 'trial-balance')
     return render(request, 'finreports/trial_balance.html', ctx)
 
 

@@ -1,11 +1,13 @@
 {% extends 'base.html' %}
 {% block title %}تراز آزمایشی — AiCRM{% endblock %}
+{% load reports_links %}
 {% block content %}
 <div class="page-head">
   <h1>تراز آزمایشی</h1>
   {% if tb.fiscal_year %}<p class="muted">شرکت: {{ company.name }} — سال مالی {{ tb.fiscal_year.name }} ({{ tb.fiscal_year.start_date }} تا {{ tb.fiscal_year.end_date }})</p>{% endif %}
   <div class="report-actions">
     <button class="btn btn-ghost" onclick="window.print()">چاپ</button>
+    {% if can_export %}<a class="btn btn-ghost" href="{% href 'finreports:trial_balance' export='xlsx' %}">خروجی Excel</a>{% endif %}
     <a class="btn btn-ghost" href="{% url 'finreports:hub' %}">گزارش‌ها</a>
   </div>
 </div>
