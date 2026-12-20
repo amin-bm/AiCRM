@@ -230,15 +230,29 @@ def build(sheets, company=None, title='', notes=()):
     return wb
 
 
-def export(request, user, company, title, sheets, filename_base, notes=()):
-    """``HttpResponse`` یک فایل xlsx — با گیت ``report.export``.
+def ensure(user, company):
+    """گیتِ ``report.export`` — بدون مجوز ``PermissionDenied`` (یعنی ``403``).
 
-    گیت اینجا است و نه در ویو، چون هشت ویو یک‌جا به این تابع وصل می‌شوند و
-    مجوزِ خروجی نباید با «دیدن صفحه» اشتباه شود. بدون مجوز ``403``.
+    گیت دو جا صدا زده می‌شود و این عمدی است:
+
+    ۱. اینجا در ``export``، تا هیچ مسیری به فایلِ اکسل نرسد بدون مجوز.
+    ۲. در ویو، *قبل از* شاخه‌های ``refuse``. وگرنه پاسخِ کاربرِ بی‌مجوز با
+       فیلترِ خراب ``400`` می‌شد ولی با فیلترِ درست ``403``؛ یعنی متنِ پاسخ
+       به فیلترها بستگی داشت و وضعیتِ داخلی صفحه برای کسی که مجوز دیدن ندارد
+       هم لو می‌رفت. پاسخِ غیرمجاز باید از دادهٔ درخواست *مستقل* باشد.
     """
     from ledger.services.access import user_can
     if not user_can(user, company, PERM_EXPORT):
         raise PermissionDenied
+
+
+def export(request, user, company, title, sheets, filename_base, notes=()):
+    """``HttpResponse`` یک فایل xlsx — با گیت ``report.export``.
+
+    گیت لایهٔ دفاعیِ دوم است؛ ویو پیش از این ``ensure`` را صدا زده. بدون مجوز
+    ``403``.
+    """
+    ensure(user, company)
     buf = io.BytesIO()
     build(sheets, company=company, title=title, notes=notes).save(buf)
     resp = HttpResponse(buf.getvalue(), content_type=CONTENT_TYPE)

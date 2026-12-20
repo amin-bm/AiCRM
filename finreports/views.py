@@ -93,6 +93,7 @@ def trial_balance(request):
         return err
     ctx['tb'] = reports.get_trial_balance(company, ctx['fiscal_year'])
     if xlsx.wants(request):
+        xlsx.ensure(user, company)   # گیت، پیش از هر تصمیمِ OTHER دربارهٔ فیلتر
         return xlsx.export(request, user, company, 'تراز آزمایشی',
                            xlsx.trial_balance_sheets(ctx), 'trial-balance')
     return render(request, 'finreports/trial_balance.html', ctx)
@@ -146,6 +147,9 @@ def account_ledger_view(request):
     # فیلتر خراب (به‌جای عدد بی‌ربط خطا می‌فروشیم) و حسابِ انتخاب‌نشده
     # (صفحه خودش می‌گوید «یک حساب انتخاب کنید»؛ فایلِ بی‌برگه زشت‌تر است).
     if xlsx.wants(request):
+        # گیت *اول*: کاربرِ بی‌مجوز باید برای هر فیلتری یک‌جور ``403`` بگیرد،
+        # نه «فیلتر خراب» (۴۰۰) که وضعیتِ صفحه را فاش می‌کند.
+        xlsx.ensure(user, company)
         if ctx['selected_error']:
             return xlsx.refuse('فیلتر صفحه معتبر نیست؛ اول خطاهای بالای صفحه را رفع کنید.')
         if account is None:

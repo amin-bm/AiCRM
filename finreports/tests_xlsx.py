@@ -348,3 +348,18 @@ class AccountLedgerXlsxTests(LedgerTestMixin, TestCase):
         self._grant(['report.view'])
         self.assertNotIn('خروجی Excel',
                          self.client.get(self.url, {'account': self.bank.pk}).content.decode())
+
+    def test_missing_export_perm_is_403_regardless_of_filters(self):
+        """گیت *جلوتر* از ردودِ فیلتر صدا زده می‌شود.
+
+        اگر دیر صدا زده شود، کاربرِ بی‌مجوز با فیلترِ خراب ``400`` می‌گیرد و با
+        فیلترِ درست ``403``؛ آن‌وقت پاسخ به دادهٔ درخواست وابسته می‌شود و وضعیتِ
+        داخلی صفحه برای کسی که مجوزِ خروجی ندارد هم فاش می‌شود. هر سه حالت باید
+        یک‌جور ``403`` باشد.
+        """
+        self._grant(['report.view'])   # دیدنِ صفحه آری، خروجی اکسل نه
+        for extra in ({}, {'account': '999999'}, {'account': self.bank.pk}):
+            params = dict(extra, export='xlsx', fy=self.fy.pk)
+            r = self.client.get(self.url, params)
+            self.assertEqual(r.status_code, 403,
+                             msg=f'{params} → {r.status_code}')
