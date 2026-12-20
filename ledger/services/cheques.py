@@ -10,7 +10,7 @@ from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Max
+from django.db.models import Count, Max, Q, Sum
 from django.utils import timezone
 
 from ..models import Cheque, LedgerSetting, Voucher
@@ -191,4 +191,69 @@ def maturity_report(company, *, as_of=None, horizon_days=7):
             amount, count = split(items, direction)
             out[f'{bucket}_{dname}'] = amount
             out[f'{bucket}_{dname}_count'] = count
+    return out
+
+
+# --- ویجت داشبورد ---
+DASHBOARD_HORIZON_DAYS = 14
+DASHBOARD_MAX_ITEMS = 6
+
+
+def dashboard_cheque_summary(company, *, as_of=None, horizon_days=DASHBOARD_HORIZON_DAYS,
+                             limit=DASHBOARD_MAX_ITEMS):
+    """خلاصهٔ سررسید چک برای ویجت داشبورد — کوئری سبک، بدون بارگذاری کامل.
+
+    ``maturity_report`` برای صفحهٔ گزارش *کل* فهرست معوق‌ها را در حافظه
+    می‌آورد؛ داشبورد فقط چند عدد و چند سطر می‌خواهد، پس اینجا:
+
+    - جمع‌ها با یک ``aggregate`` گروه‌بندی‌شده روی ``direction`` برای هر سطل
+      (۲ کوئری) درمی‌آید، نه چهار کوئری جدا؛
+    - سطرهای نمایش فقط ``limit`` چکِ نزدیک‌سررسیدند (کوئری بریده، ``party``
+      با ``select_related`` تا N+1 نزند).
+
+    مرزبندی سطل‌ها عیناً مثل ``maturity_report`` است: *معوق* = سررسید قبل از
+    ``as_of``؛ *پیش‌رو* = از ``as_of`` تا ``as_of + horizon_days`` (روز افق
+    جزو خودِ افق است). فقط چک‌های ``PENDING`` — تسویه/برگشت/ابطال‌شده دیگر
+    بدهی یا طلب زنده نیستند.
+
+    ``items`` فهرست دیکشنری است نه خود چک، چون تمپلیت جنگو مقایسهٔ تاریخ بلد
+    نیست؛ ``overdue``/``days`` از قبل حساب شده‌اند. ترتیب صعودی ``due_date``
+    است: معوق‌ها اول و از قدیمی‌ترین.
+
+    ⚠️ این تابع *گیت مجوز نمی‌زند*: لایهٔ فراخوان باید ``cheque.view`` را چک
+    کرده باشد (مثل ``views_cheques._cheque_company``). اینجا فقط محاسبه است.
+    """
+    as_of = as_of or timezone.localdate()
+    horizon = as_of + timedelta(days=horizon_days)
+    base = Cheque.objects.filter(company=company, status=Cheque.Status.PENDING)
+    out = {
+        'as_of': as_of, 'horizon': horizon, 'horizon_days': horizon_days,
+        'items': [], 'has_more': False,
+        'overdue_count': 0, 'overdue_total': ZERO,
+        'overdue_receive': ZERO, 'overdue_receive_count': 0,
+        'overdue_pay': ZERO, 'overdue_pay_count': 0,
+        'due_soon_count': 0, 'due_soon_total': ZERO,
+        'due_soon_receive': ZERO, 'due_soon_receive_count': 0,
+        'due_soon_pay': ZERO, 'due_soon_pay_count': 0,
+    }
+    for name, q in (('overdue', Q(due_date__lt=as_of)),
+                    ('due_soon', Q(due_date__gte=as_of, due_date__lte=horizon))):
+        rows = (base.filter(q).values('direction')
+                .annotate(total=Sum('amount'), n=Count('id')))
+        total = count = 0
+        for row in rows:
+            amount = row['total'] or ZERO
+            out['%s_%s' % (name, row['direction'])] = amount
+            out['%s_%s_count' % (name, row['direction'])] = row['n']
+            total += amount
+            count += row['n']
+        out['%s_count' % name] = count
+        out['%s_total' % name] = total
+    near = list(base.filter(due_date__lte=horizon)
+                .select_related('party').order_by('due_date')[:limit + 1])
+    out['has_more'] = len(near) > limit
+    for cheque in near[:limit]:
+        days = (cheque.due_date - as_of).days
+        out['items'].append({'cheque': cheque, 'overdue': days < 0,
+                             'days': days, 'days_abs': abs(days)})
     return out

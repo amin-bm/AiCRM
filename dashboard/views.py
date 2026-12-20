@@ -9,6 +9,32 @@ from deals.models import Deal
 from deals.stages import OPEN_STAGES, STAGE_COLORS
 from tasks.models import Task
 
+from ledger.services.access import user_can
+from ledger.services.cheques import dashboard_cheque_summary
+
+# ویجت چک: داشبورد صفحهٔ *همهٔ* کاربران است (فروش، پشتیبانی، …) نه فقط
+# حسابداری؛ پس گیت مجوز اینجا پرسیده می‌شود و پیش‌فرض «نبین» است.
+PERM_CHEQUE_VIEW = 'cheque.view'
+CHEQUE_HORIZON_DAYS = 14
+
+
+def _cheque_widget(user, company):
+    """خلاصهٔ سررسید چک برای ویجت داشبورد — یا ``None`` یعنی «نباید دیده شود».
+
+    دو شرط، هر دو سمت سرور:
+
+    1. ``company`` باید معلوم باشد. برای سوپرکاربر ``active_company=None`` است
+       (یعنی «دادهٔ همهٔ شرکت‌ها») و جمع ریالیِ بی‌مرز در داشبورد معنای
+       حسابداری ندارد — ویجت ساخته نمی‌شود، نه اینکه همه‌چیز جمع زده شود.
+    2. کاربر باید *در همان شرکت* ``cheque.view`` داشته باشد.
+
+    خروجی ``None`` است نه دیکشنری خالی: تمپلیت با ``{% if cheque_widget %}``
+    کل کارت را می‌پراند و هیچ عدد/لینک/شناسه‌ای در HTML نمی‌آید.
+    """
+    if company is None or not user_can(user, company, PERM_CHEQUE_VIEW):
+        return None
+    return dashboard_cheque_summary(company, horizon_days=CHEQUE_HORIZON_DAYS)
+
 
 @login_required
 def dashboard(request):
@@ -52,5 +78,6 @@ def dashboard(request):
             'recent_deals': my_deals.select_related('company', 'contact').order_by('-created_at')[:5],
             'upcoming_tasks': visible_tasks(request.user, request.active_company).filter(done=False).select_related('contact').order_by('due_date')[:6],
             'recent_contacts': scoped_contacts(company).select_related('company').order_by('-created_at')[:5],
+            'cheque_widget': _cheque_widget(request.user, company),
         },
     )

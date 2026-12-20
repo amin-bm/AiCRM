@@ -110,6 +110,49 @@
       </div>
     </section>
 
+    {% comment %} سررسید چک‌ها — فقط وقتی ساخته می‌شود که شرکت معلوم و مجوز cheque.view باشد (dashboard/views.py::_cheque_widget). {% endcomment %}
+    {% if cheque_widget %}
+    <section class="card">
+      <div class="card-head">
+        <h2>{% svg_icon "clock" %} سررسید چک‌ها</h2>
+        <a class="link" href="{% url 'ledger:cheque_maturity' %}">گزارش سررسید</a>
+      </div>
+      {% if cheque_widget.overdue_count %}
+      <div class="list">
+        <div class="list-row">
+          <div class="list-main">
+            <span class="list-title">معوق: {% fa cheque_widget.overdue_count %} چک</span>
+            <span class="muted small">{{ cheque_widget.overdue_total }} ریال — وصول/پاس نشده</span>
+          </div>
+        </div>
+      </div>
+      {% endif %}
+      <div class="list">
+        {% for it in cheque_widget.items %}
+        <div class="list-row">
+          <div class="list-main">
+            <a class="list-title" href="{% url 'ledger:cheque_detail' it.cheque.pk %}">{{ it.cheque.cheque_no }}</a>
+            <span class="muted small">{{ it.cheque.get_direction_display }} · {{ it.cheque.party.name|default:"—" }} · {% jalali_short it.cheque.due_date %}</span>
+          </div>
+          {% if it.overdue %}
+          <span class="badge b-lost">{% fa it.days_abs %} روز تأخیر</span>
+          {% else %}
+          <span class="badge b-proposal">{% fa it.days %} روز مانده</span>
+          {% endif %}
+          <span class="list-value">{{ it.cheque.amount }} ریال</span>
+        </div>
+        {% empty %}
+        <div class="empty">چکی در پنجرهٔ {{ cheque_widget.horizon_days|fa }} روز پیش‌رو سررسید نمی‌شود. ✨</div>
+        {% endfor %}
+      </div>
+      {% if cheque_widget.has_more %}
+      <div class="card-foot">
+        <a class="link" href="{% url 'ledger:cheque_list' %}">همهٔ چک‌ها</a>
+      </div>
+      {% endif %}
+    </section>
+    {% endif %}
+
     <section class="card">
       <div class="card-head">
         <h2>{% svg_icon "users" %} مشتریان جدید</h2>
