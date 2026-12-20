@@ -363,3 +363,88 @@ class AccountLedgerXlsxTests(LedgerTestMixin, TestCase):
             r = self.client.get(self.url, params)
             self.assertEqual(r.status_code, 403,
                              msg=f'{params} → {r.status_code}')
+
+
+class SheetSpecTests(SimpleTestCase):
+    """سازنده‌های برگه: ساختار باید با سرتیترها بخواند و با صفحه یکی باشد.
+
+    ``build`` سطر را به هر طولی که باشد جا می‌دهد؛ اگر ``rows`` و ``headers``
+    از هم جدا بیفتند ستون‌ها جابه‌جا می‌نشینند و فایل بی‌صدا «غلولی» می‌شود
+    (عدد در ستون متن، AutoFilter روی دامنهٔ اشتباه). این‌جا همان چیزی را
+    قفل می‌کنیم که ``build`` نمی‌تواند: هم‌طول بودنِ ردیف‌ها، اعتبارِ
+    ایندکس‌های ``money``، و یکی بودنِ سرتیترها با جدولِ HTML.
+    """
+
+    MONEY_HEADS = ('بدهکار', 'بستانکار')
+
+    @staticmethod
+    def _ledger_sheet():
+        return xlsx.account_ledger_sheets({
+            'account': None, 'party': None, 'as_of': None,
+            'statement': {
+                'rows': [{'date': date(2026, 4, 10), 'voucher': None, 'party': None,
+                          'debit': Decimal('1000'), 'credit': Decimal('0'),
+                          'running': Decimal('1000'), 'sign': 'debtor'}],
+                'opening': Decimal('0'), 'opening_type': 'zero',
+                'total_debit': Decimal('1000'), 'total_credit': Decimal('0'),
+                'closing': Decimal('1000'), 'closing_type': 'debtor',
+                'empty': False, 'equation_ok': True},
+        })[0]
+
+    @staticmethod
+    def _tb_sheet():
+        return xlsx.trial_balance_sheets({
+            'tb': {'rows': [{'account': type('A', (), {'code': '1101', 'name': 'صندوق'})(),
+                             'debit': Decimal('1000'), 'credit': Decimal('0'),
+                             'balance': Decimal('1000'), 'balance_type': 'debtor'}],
+                   'total_debit': Decimal('1000'), 'total_credit': Decimal('0'),
+                   'balanced': True, 'foreign_account_lines': 0}})[0]
+
+    def _assert_wellformed(self, sheet):
+        headers = sheet['headers']
+        self.assertTrue(sheet['name'])
+        self.assertLessEqual(len(sheet['name']), 31)
+        self.assertTrue(headers)
+        for key, lines in (('rows', sheet.get('rows')),
+                           ('summary', xlsx._rows_of(sheet, 'summary')),
+                           ('totals', xlsx._rows_of(sheet, 'totals'))):
+            for line in lines or []:
+                self.assertEqual(len(line), len(headers),
+                                 msg=f'{key}: سطر با {len(line)} خانه هم‌طولِ '
+                                     f'{len(headers)} سرتیتر نیست: {line!r}')
+        for idx in sheet.get('money') or []:
+            self.assertLess(idx, len(headers), msg=f'money[{idx}] بیرونِ جدول است')
+            self.assertTrue(headers[idx] in self.MONEY_HEADS or 'مانده' in headers[idx],
+                            msg=f'ستونِ پولی {idx} = {headers[idx]!r} پولی نیست')
+
+    def test_sheet_specs_are_wellformed(self):
+        for sheet in (self._ledger_sheet(), self._tb_sheet()):
+            with self.subTest(sheet=sheet['name']):
+                self._assert_wellformed(sheet)
+
+    @staticmethod
+    def _html_heads(template):
+        import re
+        from pathlib import Path
+        from django.conf import settings
+        path = Path(settings.BASE_DIR) / 'finreports' / 'templates' / 'finreports' / template
+        return [t.strip() for t in re.findall(r'<th[^>]*>([^<]*)</th>',
+                                              path.read_text(encoding='utf-8'))]
+
+    def test_trial_balance_headers_match_html(self):
+        """تراز: ستون‌های فایل عیناً همان ستون‌های جدول صفحه‌اند."""
+        page = self._html_heads('trial_balance.html')
+        self.assertEqual(self._tb_sheet()['headers'], page)
+
+    def test_ledger_headers_match_html_plus_sign(self):
+        """گردش حساب: هفت ستونِ اول عیناً جدول صفحه، و «نوع مانده» افزودهٔ مستند.
+
+        در HTML علامتِ مانده با کلاس CSS (``class="num debtor"``) نشان داده
+        می‌شود و اکسل CSS ندارد؛ پس ستونِ متنیِ «نوع مانده» تنها راهِ رساندنِ
+        همان اطلاعات است. اگر صفحه ستونی کم/زیاد کند این تست می‌شکند و آدم را
+        وادار می‌کند فایل را هم هماهنگ کند — نه این‌که بی‌صدا واگرا بمانند.
+        """
+        page = self._html_heads('account_ledger.html')
+        headers = self._ledger_sheet()['headers']
+        self.assertEqual(headers[:len(page)], page)
+        self.assertEqual(headers[len(page):], ['نوع مانده'])
