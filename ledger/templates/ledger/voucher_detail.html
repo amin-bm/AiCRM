@@ -60,6 +60,31 @@
   {% endif %}
 </div>
 
+{% if cheque_links %}
+<div class="led-inv led-cheque">
+  <div class="led-inv-head">چک(های) متصل
+    <span class="led-inv-note">این سند اثر چک است؛ برای مشاهدهٔ گردش چک روی شماره‌اش کلیک کنید.</span>
+  </div>
+  {% for item in cheque_links %}
+  <div class="led-inv-row">
+    <span class="badge badge-final">{{ item.cheque.get_direction_display }}</span>
+    <span class="num led-inv-no">
+      <a href="{% url 'ledger:cheque_detail' item.cheque.pk %}" title="مشاهده در پنل چک‌ها">
+        چک {{ item.cheque.cheque_no }}</a>
+    </span>
+    <span>{{ item.cheque.party.name }}</span>
+    <span class="num">{{ item.cheque.amount }}</span>
+    {% if item.role == 'issue' %}
+    <span class="badge">سند صدور</span>
+    {% else %}
+    <span class="badge">{{ item.cheque.get_status_display }}</span>
+    {% endif %}
+    <span class="num">سررسید {{ item.cheque.due_date|date:"Y/m/d" }}</span>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
 {% if inventory_docs %}
 <div class="led-inv">
   <div class="led-inv-head">سند(های) انبارِ متصل

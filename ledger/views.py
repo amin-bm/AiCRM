@@ -19,7 +19,7 @@ from django.views.decorators.http import require_GET, require_POST
 from accounts.models import CompanyMember
 from companies.models import Company
 
-from .models import Account, FiscalYear, Voucher
+from .models import Account, Cheque, FiscalYear, Voucher
 from .services.access import user_can
 from .services.fiscal import (
     close_fiscal_year, create_fiscal_year, open_with_carryforward,
@@ -38,6 +38,8 @@ PERM_FISCAL_VIEW = 'fiscal.view'
 PERM_FISCAL_CREATE = 'fiscal.create'
 PERM_PERIOD_CLOSE = 'period.close'
 PERM_PERIOD_REOPEN = 'period.reopen'
+# فقط برای پل دوطرفهٔ چک↔سند در صفحهٔ سند؛ مجوزهای خودش در views_cheques است.
+PERM_CHEQUE_VIEW = 'cheque.view'
 PAGE_SIZE = 50
 
 
@@ -334,6 +336,29 @@ def _inventory_link_ctx(user, company, voucher):
     }
 
 
+def _cheque_link_ctx(user, company, voucher):
+    """پل دوطرفهٔ چک ↔ سند: چک‌هایی که سند صدور یا تسویه/برگشتِ این سندند.
+
+    برعکسِ ``_inventory_link_ctx`` اینجا مدل در همان اپ ``ledger`` است، پس
+    وابستگیِ بارگذاری نداریم؛ چیزی که هست **گیت مجوز** است: چک‌ها پنل جدا با
+    مجوزهای ``cheque.*`` دارند، بنابراین اگر ``cheque.view`` نباشد هیچ چکی —
+    حتی شماره و مبلغش — در صفحهٔ سند نشان داده نمی‌شود. تفاوت با انبار این است
+    که آنجا متنِ بی‌لینک می‌گذاریم و اینجا نه؛ آنجا وجود سند انبار از قبل در
+    پنل انبار فاش می‌شد و اینجا اصلاً چنین داده‌ای نباید بیرون برود.
+
+    ترتیب: چک‌های «صدور» اول، بعد «تسویه/برگشت».
+    """
+    if not user_can(user, company, PERM_CHEQUE_VIEW):
+        return {'cheque_links': []}
+    issued = (Cheque.objects.filter(company=company, voucher=voucher)
+              .select_related('party').order_by('pk'))
+    settled = (Cheque.objects.filter(company=company, settle_voucher=voucher)
+               .select_related('party').exclude(pk__in=[c.pk for c in issued]))
+    links = [{'cheque': c, 'role': 'issue'} for c in issued]
+    links += [{'cheque': c, 'role': 'settle'} for c in settled]
+    return {'cheque_links': links}
+
+
 @login_required
 @require_GET
 def voucher_detail(request, pk):
@@ -352,6 +377,7 @@ def voucher_detail(request, pk):
     }
     ctx.update(_perm_ctx(request, user, company))
     ctx.update(_inventory_link_ctx(user, company, voucher))
+    ctx.update(_cheque_link_ctx(user, company, voucher))
     return render(request, 'ledger/voucher_detail.html', ctx)
 
 
