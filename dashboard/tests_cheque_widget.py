@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from accounts.models import CompanyMember
 from companies.models import Company
-from dashboard.views import _cheque_widget
+from dashboard.views import cheque_widget
 from ledger.models import (Account, AccountRole, Cheque, LedgerSetting, MemberAccess, Party)
 from ledger.services.cheques import (DASHBOARD_MAX_ITEMS, create_cheque,
                                      dashboard_cheque_summary)
@@ -179,5 +179,5 @@ class ChequeWidgetTests(TestCase):
     def test_helper_without_company_returns_none(self):
         """``active_company=None`` (سوپرکاربر = «دادهٔ همهٔ شرکت‌ها») → بدون ویجت."""
         self._mk(no='CHQ-ALL')
-        self.assertIsNone(_cheque_widget(self.root, None))
-        self.assertIsNotNone(_cheque_widget(self.root, self.company))
+        self.assertIsNone(cheque_widget(self.root, None))
+        self.assertIsNotNone(cheque_widget(self.root, self.company))

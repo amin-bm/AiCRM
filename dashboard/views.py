@@ -18,7 +18,9 @@ PERM_CHEQUE_VIEW = 'cheque.view'
 CHEQUE_HORIZON_DAYS = 14
 
 
-def _cheque_widget(user, company):
+# نام عمومی است (بدون ``_``) چون علاوه بر داشبورد کاربری، داشبورد مدیریت هم از
+# همین گیت استفاده می‌کند (``panel/views.py``) تا منطق مجوز یک‌جا بماند.
+def cheque_widget(user, company):
     """خلاصهٔ سررسید چک برای ویجت داشبورد — یا ``None`` یعنی «نباید دیده شود».
 
     دو شرط، هر دو سمت سرور:
@@ -78,6 +80,6 @@ def dashboard(request):
             'recent_deals': my_deals.select_related('company', 'contact').order_by('-created_at')[:5],
             'upcoming_tasks': visible_tasks(request.user, request.active_company).filter(done=False).select_related('contact').order_by('due_date')[:6],
             'recent_contacts': scoped_contacts(company).select_related('company').order_by('-created_at')[:5],
-            'cheque_widget': _cheque_widget(request.user, company),
+            'cheque_widget': cheque_widget(request.user, company),
         },
     )

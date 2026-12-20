@@ -15,6 +15,7 @@ from accounts.scoping import (
     assignable_members, can_manage_member, is_manager, scoped_deals, scoped_members,
     scoped_tasks,
 )
+from dashboard.views import cheque_widget
 from deals.models import Deal, DealScore
 from deals.stages import OPEN_STAGES, STAGE_COLORS
 from tasks.models import Task, TaskComment
@@ -215,6 +216,9 @@ def panel_dashboard(request):
         ),
         'recent_deals': deals.order_by('-created_at')[:8],
         'recent_tasks': tasks.order_by('-created_at')[:8],
+        # سررسید چک: گیت داخل خود ``cheque_widget`` است — بدون شرکت معلوم یا
+        # بدون ``cheque.view`` مقدار ``None`` می‌شود و کارت در تمپلیت پریده می‌شود.
+        'cheque_widget': cheque_widget(request.user, request.active_company),
     }
     return render(request, 'panel/dashboard.html', context)
 

@@ -61,6 +61,79 @@
   </div>
 </div>
 
+{# ---------------- سررسید چک‌ها ---------------- #}
+{% comment %}
+  کارت فقط وقتی می‌آید که شرکت معلوم باشد و کاربر ``cheque.view`` داشته باشد؛
+  در غیر این صورت ``cheque_widget`` برابر ``None`` است و هیچ عدد/شناسه‌ای در
+  HTML نمی‌نشیند (گیت سمت سرور است، نه سمت تمپلیت).
+{% endcomment %}
+{% if cheque_widget %}
+<div class="card">
+  <div class="card-head">
+    <h2>{% svg_icon "clock" %} سررسید چک‌ها</h2>
+    <span class="muted small">
+      معوق تا امروز و {{ cheque_widget.horizon_days|fa }} روز پیش‌رو
+      {% if cheque_widget.has_more %}· فقط نزدیک‌ترین‌ها{% endif %}
+    </span>
+    <div class="card-head-actions">
+      <a class="btn btn-sm" href="{% url 'ledger:cheque_maturity' %}">گزارش سررسید</a>
+    </div>
+  </div>
+  <div class="card-body tight">
+    <div class="kpi-meta" style="padding:0 0 10px;">
+      {% if cheque_widget.overdue_count %}
+        <span class="badge red">{{ cheque_widget.overdue_count|fa }} چک معوق — {{ cheque_widget.overdue_total|toman_short }}</span>
+      {% else %}
+        <span class="badge green">چک معوقی نداریم</span>
+      {% endif %}
+      {% if cheque_widget.due_soon_count %}
+        <span class="badge amber">{{ cheque_widget.due_soon_count|fa }} چک در {{ cheque_widget.horizon_days|fa }} روز آینده — {{ cheque_widget.due_soon_total|toman_short }}</span>
+      {% endif %}
+      <span class="muted small">
+        {% if cheque_widget.overdue_receive %}طلب: {{ cheque_widget.overdue_receive|toman_short }}{% endif %}
+        {% if cheque_widget.overdue_receive and cheque_widget.overdue_pay %} · {% endif %}
+        {% if cheque_widget.overdue_pay %}بدهی: {{ cheque_widget.overdue_pay|toman_short }}{% endif %}
+        {% if not cheque_widget.overdue_receive and not cheque_widget.overdue_pay %}—{% endif %}
+      </span>
+    </div>
+    <div class="table-wrap">
+      <table class="pl-table">
+        <thead>
+          <tr>
+            <th>چک</th>
+            <th>طرف حساب</th>
+            <th>جهت</th>
+            <th>سررسید</th>
+            <th class="num">مبلغ</th>
+            <th class="center">وضعیت</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for it in cheque_widget.items %}
+          <tr>
+            <td><a href="{% url 'ledger:cheque_detail' it.cheque.pk %}"><strong>{{ it.cheque.cheque_no }}</strong></a></td>
+            <td>{{ it.cheque.party.name|default:"—" }}</td>
+            <td>{{ it.cheque.get_direction_display }}</td>
+            <td class="nowrap">{% jalali_short it.cheque.due_date %}</td>
+            <td class="num">{{ it.cheque.amount|toman_short }}</td>
+            <td class="center">
+              {% if it.overdue %}
+                <span class="badge red">{{ it.days_abs|fa }} روز تأخیر</span>
+              {% else %}
+                <span class="badge amber">{{ it.days|fa }} روز مانده</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="6" class="center muted small">در این پنجره چکی سررسید نمی‌شود ✨</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endif %}
+
 {# ---------------- تأییدهای در انتظار ---------------- #}
 {% if pending_profiles %}
 <div class="card">
