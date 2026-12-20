@@ -10,8 +10,25 @@
   </div>
 </div>
 {% include 'finreports/_fy_bar.html' %}
-{% if bs.empty %}
-<div class="card empty-note">داده‌ای برای نمایش نیست (سال مالی انتخاب نشده).</div>
+
+<form method="get" action="" class="card gl-filter">
+  {% if request.GET.company %}<input type="hidden" name="company" value="{{ request.GET.company }}">{% endif %}
+  {% if fiscal_year %}<input type="hidden" name="fy" value="{{ fiscal_year.pk }}">{% endif %}
+  <label for="bs-asof"><strong>تا تاریخ:</strong></label>
+  <input type="date" id="bs-asof" name="as_of" value="{% if as_of %}{{ as_of|date:'Y-m-d' }}{% endif %}">
+  <button class="btn" type="submit">نمایش</button>
+  <a class="btn btn-ghost" href="{% url 'finreports:balance_sheet' %}">پایان سال مالی</a>
+</form>
+
+{% if selected_error == 'dates' %}
+<div class="card empty-note warn-note">تاریخ خوانده نشد؛ چیزی نمایش داده نشده است.</div>
+{% elif not bs.dates_ok %}
+<div class="card empty-note warn-note">{% if bs.error == 'out_of_fy' %}تاریخِ «تا» بیرون از مرزهای سال مالی {{ fiscal_year.name }} است.{% else %}سال مالی انتخاب نشده است.{% endif %} هیچ مانده‌ای نمایش داده نمی‌شود.</div>
+{% endif %}
+
+{% if not bs.dates_ok or selected_error %}
+{% elif bs.empty %}
+<div class="card empty-note">تا این تاریخ مانده‌ای در حساب‌های دارایی، بدهی یا سرمایه ثبت نشده است.</div>
 {% else %}
 <div class="bs-grid">
   <div class="card">
@@ -37,8 +54,10 @@
     <table class="table report-table">
       <tbody>
         {% for r in bs.equity_rows %}<tr><td>{{ r.account.code }} — {{ r.account.name }}</td><td class="num">{{ r.amount }}</td></tr>{% endfor %}
+        <tr><td>سود (زیان) انباشتهٔ اول دوره</td><td class="num">{{ bs.opening_result }}</td></tr>
         <tr><td>نتیجهٔ دورهٔ جاری</td><td class="num">{{ bs.current_period_result }}</td></tr>
         <tr class="total-row"><td><strong>جمع سرمایه</strong></td><td class="num"><strong>{{ bs.equity_total }}</strong></td></tr>
+        <tr><td colspan="2" class="muted">حساب‌های سرمایه: {{ bs.equity_accounts_total }} + نتیجهٔ انباشته: {{ bs.retained_earnings }}</td></tr>
       </tbody>
     </table>
   </div>
@@ -48,7 +67,9 @@
   <h2>معادلهٔ حسابداری برقرار است ✓<span class="muted"> (دارایی = بدهی + سرمایه)</span></h2>
   {% else %}
   <h2>هشدار: معادلهٔ حسابداری برقرار نیست!</h2>
+  <p class="muted">اختلاف: {{ bs.delta }}{% if not bs.equity_roll_ok %} — انتقال نتیجهٔ دوره به سرمایه هم برقرار نیست.{% endif %}</p>
   {% endif %}
+  <p class="muted">بر پایهٔ {{ bs.line_count }} سطرِ سندِ نهایی تا {{ bs.as_of|default:'—' }}؛ {{ bs.omitted_zero }} حساب با مانده و گردشِ صفر حذف شد.{% if not bs.all_balanced %} — هشدار: جمع بدهکار و بستانکارِ این داده برابر نیست؛ خطاهای ثبت اسناد را بررسی کنید.{% endif %}{% if bs.foreign_account_lines %} — {{ bs.foreign_account_lines }} سطر به حسابِ شرکتِ دیگری اشاره می‌کرد و نادیده گرفته شد (جمع {{ bs.foreign_amount }}).{% endif %}</p>
 </div>
 {% endif %}
 {% endblock %}

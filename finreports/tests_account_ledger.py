@@ -322,8 +322,17 @@ class AccountLedgerViewTests(LedgerTestMixin, TestCase):
         r = self.client.get('/reports/')
         self.assertContains(r, '/reports/account-ledger/')
 
+    def _post_bank(self, amount=D('1500')):
+        """یک سند نهایی روی حساب بانک؛ بدون گردش، تراز آزمایشی ردیفی ندارد."""
+        finalize_voucher(
+            create_voucher(self.company, self.user, fiscal_year=self.fy, date=CUR,
+                           lines=[{'account': self.bank, 'debit': amount, 'credit': D0},
+                                  {'account': self.sales, 'debit': D0, 'credit': amount}]),
+            self.user)
+
     def test_trial_balance_rows_link_to_account_ledger(self):
         """پرده‌برداری: هر ردیف تراز آزمایشی به گردشِ *همان حساب/سال* می‌رود."""
+        self._post_bank()
         self._grant(['report.view'])
         self.client.force_login(self.user)
         r = self.client.get('/reports/trial-balance/', {'fy': self.fy.pk})
@@ -332,6 +341,7 @@ class AccountLedgerViewTests(LedgerTestMixin, TestCase):
 
     def test_ledger_keeps_company_param_of_superuser(self):
         """لینکِ تراز آزمایشی، ``?company=`` سوپریوزر را از دست نمی‌دهد."""
+        self._post_bank()
         self.user.is_superuser = True
         self.user.save()
         self.client.force_login(self.user)

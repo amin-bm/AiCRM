@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """تست‌های گزارش‌های مالی (finreports)."""
+import re
 from datetime import date
 from decimal import Decimal
 
@@ -124,6 +125,29 @@ class ReportViewTests(LedgerTestMixin, TestCase):
         for url in ('/reports/', '/reports/trial-balance/',
                     '/reports/pnl/', '/reports/balance-sheet/'):
             self.assertEqual(self.client.get(url).status_code, 200, url)
+
+    def test_trial_balance_page_renders_balance_cells(self):
+        """رگرسیون: ستون «مانده»ی تراز آزمایشی واقعاً عدد دارد.
+
+        نام کلید ردیف یک‌بار ``amount`` شد درحالی‌که قالب ``balance`` را
+        می‌خواست؛ دیکشنریِ بی‌کلید در قالب بی‌صدا تهی می‌دهد، پس ستون
+        «مانده» خالی رندر می‌شد و هیچ تستی نمی‌شکست. این تست روی
+        *خروجی رندرشده* نگاه می‌کند نه روی دیکشنری سرویس، تا همان اشتباه
+        دوباره بی‌سروصدا نگذرد.
+        """
+        self._grant(['report.view'])
+        finalize_voucher(
+            self.make_voucher([(self.bank, D('1500'), D('0')),
+                               (self.sales, D('0'), D('1500'))]), self.user)
+        self.client.force_login(self.user)
+        r = self.client.get('/reports/trial-balance/', {'fy': self.fy.pk})
+        self.assertEqual(r.status_code, 200)
+        html = r.content.decode()
+        self.assertIn('1500', html)
+        num_cells = re.findall(r'<td class="num">([^<]*)</td>', html)
+        self.assertTrue(num_cells, 'هیچ سلول عددی رندر نشد')
+        self.assertEqual([c for c in num_cells if not c.strip()], [],
+                         'سلول عددی تهی رندر شد (کلید ستون با قالب نمی‌خواند)')
 
     def test_user_can_helper(self):
         self._grant(['report.view'])

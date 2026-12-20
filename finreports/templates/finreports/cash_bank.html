@@ -1,0 +1,111 @@
+{% extends 'base.html' %}
+{% load reports_links %}
+{% block title %}گردش صندوق و بانک — AiCRM{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>گردش صندوق و بانک</h1>
+  {% if company %}<p class="muted">شرکت: {{ company.name }}{% if fiscal_year %} — سال مالی {{ fiscal_year.name }} ({{ fiscal_year.start_date }} تا {{ fiscal_year.end_date }}){% endif %}</p>{% endif %}
+  <div class="report-actions">
+    <button class="btn btn-ghost" onclick="window.print()">چاپ</button>
+    <a class="btn btn-ghost" href="{% href 'finreports:account_ledger' fy=fiscal_year.pk %}">دفتر معین</a>
+    <a class="btn btn-ghost" href="{% href 'finreports:journal' fy=fiscal_year.pk %}">روزنامهٔ کل</a>
+    <a class="btn btn-ghost" href="{% url 'finreports:hub' %}">گزارش‌ها</a>
+  </div>
+</div>
+{% include 'finreports/_fy_bar.html' %}
+
+<form method="get" action="" class="card gl-filter">
+  {% if request.GET.company %}<input type="hidden" name="company" value="{{ request.GET.company }}">{% endif %}
+  {% if fiscal_year %}<input type="hidden" name="fy" value="{{ fiscal_year.pk }}">{% endif %}
+  <label for="cb-start"><strong>از تاریخ:</strong></label>
+  <input type="date" id="cb-start" name="start" value="{% if start %}{{ start|date:'Y-m-d' }}{% endif %}">
+  <label for="cb-end"><strong>تا تاریخ:</strong></label>
+  <input type="date" id="cb-end" name="end" value="{% if end %}{{ end|date:'Y-m-d' }}{% endif %}">
+  <label for="cb-account"><strong>حساب:</strong></label>
+  <select id="cb-account" name="account">
+    <option value="">همهٔ حساب‌های نقد و بانک</option>
+    {% for a in accounts %}
+    <option value="{{ a.pk }}" {% if account and a.pk == account.pk %}selected{% endif %}>{{ a.code }} — {{ a.name }}</option>
+    {% endfor %}
+  </select>
+  <button class="btn" type="submit">نمایش</button>
+</form>
+
+{% if selected_error == 'dates' %}
+<div class="card empty-note warn-note">بازهٔ تاریخ نامعتبر است (تاریخ خوانده نشد یا «از» بعد از «تا» است)؛ چیزی نمایش داده نشده است.</div>
+{% elif selected_error == 'account' %}
+<div class="card empty-note warn-note">حسابِ نقد/بانکِ درخواستی پیدا نشد یا متعلق به شرکت دیگری است؛ چیزی نمایش داده نشده است.</div>
+{% endif %}
+
+{% if not cash.dates_ok or selected_error %}
+{% elif not accounts %}
+<div class="card empty-note">این شرکت حساب صندوق یا بانک (سرفصل ۱۱۰۱ و ۱۱۰۲) ندارد؛ ابتدا در حسابداری حساب‌ها را بسازید.</div>
+{% elif cash.empty %}
+<div class="card empty-note">در این بازه گردش یا مانده‌ای برای حساب‌های نقد و بانک ثبت نشده است.</div>
+{% else %}
+<div class="card gl-summary">
+  <h2>جمع صندوق و بانک</h2>
+  <p class="muted">فقط اسناد نهایی‌شده شمرده شده‌اند.{% if start or end %} بازه: {{ start|default:'آغاز' }} تا {{ end|default:'پایان' }}{% endif %}</p>
+  <div class="gl-figures">
+    <div class="gl-box"><span>ماندهٔ اول دوره</span><strong class="num">{{ cash.total_opening }}</strong></div>
+    <div class="gl-box"><span>جمع ورود</span><strong class="num">{{ cash.total_in }}</strong></div>
+    <div class="gl-box"><span>جمع خروج</span><strong class="num">{{ cash.total_out }}</strong></div>
+    <div class="gl-box"><span>تغییر دوره</span><strong class="num {{ cash.net_sign }}">{{ cash.net }}</strong></div>
+    <div class="gl-box total"><span>ماندهٔ پایان دوره</span><strong class="num">{{ cash.total_closing }}</strong></div>
+  </div>
+  {% if not cash.equation_ok %}<p class="chip warn">هشدار: جمع ماندهٔ پایان با گردش دوره نمی‌خواند.</p>{% endif %}
+  {% if cash.overdrawn %}
+  <p class="chip warn">هشدار: ماندهٔ پایان این حساب(-هایی) منفی (کسری) است — {% for b in cash.overdrawn %}{{ b.account.code }} {{ b.account.name }}{% if not forloop.last %}، {% endif %}{% endfor %}</p>
+  {% endif %}
+</div>
+
+{% for block in cash.blocks %}
+<div class="card gl-summary">
+  <h2>{{ block.account.code }} — {{ block.account.name }}</h2>
+  <div class="gl-figures">
+    <div class="gl-box"><span>ماندهٔ اول دوره</span><strong class="num">{{ block.opening }}</strong>
+      {% if block.opening_side != 'zero' %}<span class="muted">{% if block.opening_side == 'debtor' %}بدهکار{% else %}بستانکار{% endif %}</span>{% endif %}</div>
+    <div class="gl-box"><span>ورود دوره</span><strong class="num">{{ block.total_in }}</strong></div>
+    <div class="gl-box"><span>خروج دوره</span><strong class="num">{{ block.total_out }}</strong></div>
+    <div class="gl-box total"><span>ماندهٔ پایان دوره</span><strong class="num">{{ block.closing }}</strong>
+      {% if block.closing_side != 'zero' %}<span class="muted">{% if block.closing_side == 'debtor' %}بدهکار{% else %}بستانکار{% endif %}</span>{% endif %}</div>
+  </div>
+  {% if block.overdrawn %}<p class="chip warn">هشدار: ماندهٔ پایان دوره منفی است.</p>{% endif %}
+  {% if block.truncated %}<p class="chip warn">هشدار: تعداد قلم‌ها زیاد است؛ فقط {{ block.rows|length }} قلم اول نمایش داده شده و ماندهٔ پایان دوره کامل است.</p>{% endif %}
+</div>
+
+<div class="card table-wrap">
+  <table class="table report-table gl-table">
+    <thead>
+      <tr><th>تاریخ</th><th>سند</th><th>شرح</th><th>شخص</th><th class="num">ورود</th><th class="num">خروج</th><th class="num">ماندهٔ بعد از قلم</th></tr>
+    </thead>
+    <tbody>
+      <tr class="opening-row"><td colspan="4"><strong>ماندهٔ اول دوره</strong></td><td colspan="2"></td>
+        <td class="num"><strong>{{ block.opening }}</strong></td></tr>
+      {% for r in block.rows %}
+      <tr>
+        <td>{{ r.date }}</td>
+        <td>{% if can_voucher %}<a href="{% url 'ledger:voucher_detail' pk=r.voucher.pk %}">{{ r.voucher.number|default:r.voucher.pk }}</a>{% else %}{{ r.voucher.number|default:r.voucher.pk }}{% endif %}</td>
+        <td class="desc">{{ r.line.description|default:r.voucher.description|truncatechars:60 }}</td>
+        <td>{% if r.party %}{{ r.party.name }}{% else %}—{% endif %}</td>
+        <td class="num">{% if r.in %}{{ r.in }}{% else %}—{% endif %}</td>
+        <td class="num">{% if r.out %}{{ r.out }}{% else %}—{% endif %}</td>
+        <td class="num {{ r.side }}">{{ r.running }}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="7" class="muted">در این بازه قلمی برای این حساب ثبت نشده است.</td></tr>
+      {% endfor %}
+    </tbody>
+    <tfoot>
+      <tr class="total-row">
+        <td colspan="4"><strong>ماندهٔ پایان دوره</strong></td>
+        <td class="num"><strong>{{ block.total_in }}</strong></td>
+        <td class="num"><strong>{{ block.total_out }}</strong></td>
+        <td class="num"><strong>{{ block.closing }}</strong></td>
+      </tr>
+    </tfoot>
+  </table>
+</div>
+{% endfor %}
+{% endif %}
+{% endblock %}

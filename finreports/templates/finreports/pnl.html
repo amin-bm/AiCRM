@@ -10,8 +10,27 @@
   </div>
 </div>
 {% include 'finreports/_fy_bar.html' %}
-{% if pnl.empty %}
-<div class="card empty-note">داده‌ای برای نمایش نیست (سال مالی انتخاب نشده).</div>
+
+<form method="get" action="" class="card gl-filter">
+  {% if request.GET.company %}<input type="hidden" name="company" value="{{ request.GET.company }}">{% endif %}
+  {% if fiscal_year %}<input type="hidden" name="fy" value="{{ fiscal_year.pk }}">{% endif %}
+  <label for="pl-start"><strong>از تاریخ:</strong></label>
+  <input type="date" id="pl-start" name="start" value="{% if start %}{{ start|date:'Y-m-d' }}{% endif %}">
+  <label for="pl-end"><strong>تا تاریخ:</strong></label>
+  <input type="date" id="pl-end" name="end" value="{% if end %}{{ end|date:'Y-m-d' }}{% endif %}">
+  <button class="btn" type="submit">نمایش</button>
+  <a class="btn btn-ghost" href="{% url 'finreports:pnl' %}">کل سال مالی</a>
+</form>
+
+{% if selected_error == 'dates' %}
+<div class="card empty-note warn-note">بازهٔ تاریخ نامعتبر است (تاریخ خوانده نشد یا «از» بعد از «تا» است)؛ چیزی نمایش داده نشده است.</div>
+{% elif not pnl.dates_ok %}
+<div class="card empty-note warn-note">{% if pnl.error == 'inverted' %}بازهٔ وارونه است: تاریخ «از» بعد از «تا» است.{% elif pnl.error == 'out_of_fy' %}بازهٔ انتخابی بیرون از مرزهای سال مالی است.{% else %}سال مالی انتخاب نشده است.{% endif %} هیچ عددی نمایش داده نمی‌شود.</div>
+{% endif %}
+
+{% if not pnl.dates_ok or selected_error %}
+{% elif pnl.empty %}
+<div class="card empty-note">در این بازه گردش درآمد یا هزینه‌ای ثبت نشده است.</div>
 {% else %}
 <div class="card">
   <h2>درآمد</h2>
@@ -19,7 +38,7 @@
   <table class="table report-table">
     <tbody>
       {% for r in pnl.income_rows %}
-      <tr><td>{{ r.account.code }} — {{ r.account.name }}</td><td class="num">{{ r.amount }}</td></tr>
+      <tr><td>{{ r.account.code }} — {{ r.account.name }}</td><td class="num">{{ r.amount }}{% if r.share %} <span class="muted">({{ r.share }}٪)</span>{% endif %}</td></tr>
       {% endfor %}
       <tr class="total-row"><td><strong>جمع درآمد</strong></td><td class="num"><strong>{{ pnl.income_total }}</strong></td></tr>
     </tbody>
@@ -32,7 +51,7 @@
   <table class="table report-table">
     <tbody>
       {% for r in pnl.expense_rows %}
-      <tr><td>{{ r.account.code }} — {{ r.account.name }}</td><td class="num">{{ r.amount }}</td></tr>
+      <tr><td>{{ r.account.code }} — {{ r.account.name }}</td><td class="num">{{ r.amount }}{% if r.share %} <span class="muted">({{ r.share }}٪)</span>{% endif %}</td></tr>
       {% endfor %}
       <tr class="total-row"><td><strong>جمع هزینه</strong></td><td class="num"><strong>{{ pnl.expense_total }}</strong></td></tr>
     </tbody>
@@ -45,6 +64,8 @@
   {% else %}
   <h2>سود دوره: {{ pnl.net_profit }}</h2>
   {% endif %}
+  {% if pnl.income_rows %}<p class="muted">حاشیهٔ سود: {{ pnl.margin }}٪ از جمع درآمد</p>{% endif %}
+  <p class="muted">فقط اسناد نهایی‌شده شمرده شده‌اند — بازه: {{ pnl.start }} تا {{ pnl.end }}؛ {{ pnl.line_count }} سطر سند. {{ pnl.omitted_zero }} حساب با ماندهٔ صفر حذف شد.{% if pnl.foreign_account_lines %} {{ pnl.foreign_account_lines }} سطر به حسابِ شرکت دیگری خورده بود و کنار گذاشته شد (جمع {{ pnl.foreign_amount }}).{% endif %}</p>
 </div>
 {% endif %}
 {% endblock %}

@@ -10,7 +10,7 @@ from accounts.models import CompanyMember
 from companies.models import Company
 from ledger.services.access import user_can
 
-from .services import account_ledger, journal, reports, stockrecon, stockval
+from .services import account_ledger, cashbank, journal, reports, stockrecon, stockval
 
 PERM_VIEW = 'report.view'
 PERM_FIN = 'report.financial'
@@ -131,6 +131,58 @@ def account_ledger_view(request):
 
 @login_required
 @require_GET
+def cash_bank_view(request):
+    """گردش صندوق و بانک: ورود/خروج پول نقد و ماندهٔ لحظه‌ای به تفکیک حساب.
+
+    گیت‌ها مثل دفتر معین: ``report.view`` برای خودِ صفحه و ``voucher.view``
+    فقط برای *لینک‌شدنِ* شمارهٔ سند؛ بدون آن شماره متنِ بی‌لینک است.
+
+    بازهٔ پیش‌فرض کل سال مالی انتخابی است. تاریخ خراب یا بازهٔ وارونه (از >
+    تا) عددِ بی‌ربط تولید نمی‌کند: صریحاً به‌عنوان خطا اعلام می‌شود و صفحه
+    هیچ مانی نشان نمی‌دهد.
+    """
+    request_global[0] = request
+    user = request.user
+    company, ctx = _context(request, user)
+    err = _guard(user, company, 'finreports/cash_bank.html')
+    if err:
+        return err
+
+    ctx['can_voucher'] = user_can(user, company, 'voucher.view')
+    ctx['selected_error'] = None
+    fy = ctx['fiscal_year']
+
+    start, end = None, None
+    if fy is not None:
+        start, end = fy.start_date, fy.end_date
+    for key in ('start', 'end'):
+        raw = request.GET.get(key) or ''
+        if not raw:
+            continue
+        val = parse_date(raw)
+        if val is None:
+            ctx['selected_error'] = ctx['selected_error'] or 'dates'
+        elif key == 'start':
+            start = val
+        else:
+            end = val
+
+    account, err_account = cashbank.resolve_cash_account(company, request.GET.get('account'))
+    if err_account:
+        # حسابِ «نقد» نیست (مثلاً ۱۲۰۲ اسناد دریافتنی) → چیزی نمایش نمی‌دهیم
+        ctx['selected_error'] = ctx['selected_error'] or 'account'
+
+    ctx['account'] = account
+    ctx['start'] = start
+    ctx['end'] = end
+    ctx['account_list'] = cashbank.cash_accounts(company)
+    ctx['cash'] = cashbank.cash_statement(company, start=start, end=end,
+                                          account=account)
+    return render(request, 'finreports/cash_bank.html', ctx)
+
+
+@login_required
+@require_GET
 def journal_view(request):
     """روزنامهٔ کل: اسناد ثبت‌شده به ترتیب تاریخ.
 
@@ -166,6 +218,14 @@ def journal_view(request):
 @login_required
 @require_GET
 def pnl(request):
+    """صورت سود و زیان: درآمد/هزینهٔ اسناد نهایی‌شده در بازهٔ انتخابی.
+
+    بازهٔ پیش‌فرض کل سال مالی است. تاریخِ خوانده‌نشده یا بازهٔ نامعتبر (وارونه
+    یا بیرونِ مرزهای سال مالی) عددِ بی‌ربط تولید نمی‌کند: صریحاً به‌عنوان خطا
+    اعلام می‌شود و صفحه هیچ مانی نشان نمی‌دهد. نتیجهٔ «بدون عدد» با
+    ``pnl_unavailable`` ساخته می‌شود، نه با dict دستی، تا فیلدهای قالب از قلم
+    نیفتند.
+    """
     request_global[0] = request
     user = request.user
     company, ctx = _context(request, user)
@@ -174,13 +234,42 @@ def pnl(request):
         return err
     if not ctx['can_financial']:
         raise PermissionDenied
-    ctx['pnl'] = reports.profit_and_loss(company, ctx['fiscal_year'])
+
+    ctx['selected_error'] = None
+    fy = ctx['fiscal_year']
+    start = end = None
+    for key in ('start', 'end'):
+        raw = request.GET.get(key) or ''
+        if not raw:
+            continue
+        val = parse_date(raw)
+        if val is None:
+            ctx['selected_error'] = 'dates'   # بی‌صدا کل سال نمی‌گیریم
+        elif key == 'start':
+            start = val
+        else:
+            end = val
+
+    if fy is None:
+        ctx['pnl'] = reports.pnl_unavailable('no_fy')
+    elif ctx['selected_error']:
+        ctx['pnl'] = reports.pnl_unavailable('dates')
+    else:
+        ctx['pnl'] = reports.profit_and_loss(company, fy, start=start, end=end)
+    ctx['start'] = start
+    ctx['end'] = end
     return render(request, 'finreports/pnl.html', ctx)
 
 
 @login_required
 @require_GET
 def balance_sheet(request):
+    """ترازنامه: ماندهٔ تجمعی دارایی/بدهی/سرمایه تا ``as_of``.
+
+    ``as_of`` فقط تاریخ معتبر میلادی می‌پذیرد؛ مقدار خراب یا بیرونِ مرزهای سال
+    مالی نادیده گرفته نمی‌شود بلکه صریحاً اعلام می‌شود و صفحه هیچ مانِی نشان
+    نمی‌دهد (ماندِ «تا امروز» با عددِ اشتباه بدتر از نبودِ عدد است).
+    """
     request_global[0] = request
     user = request.user
     company, ctx = _context(request, user)
@@ -189,7 +278,23 @@ def balance_sheet(request):
         return err
     if not ctx['can_financial']:
         raise PermissionDenied
-    ctx['bs'] = reports.balance_sheet(company, ctx['fiscal_year'])
+
+    ctx['selected_error'] = None
+    fy = ctx['fiscal_year']
+    as_of = None
+    raw = request.GET.get('as_of') or ''
+    if raw:
+        as_of = parse_date(raw)
+        if as_of is None:
+            ctx['selected_error'] = 'dates'
+
+    if fy is None:
+        ctx['bs'] = reports.bs_unavailable('no_fy')
+    elif ctx['selected_error']:
+        ctx['bs'] = reports.bs_unavailable('dates')
+    else:
+        ctx['bs'] = reports.balance_sheet(company, fy, as_of=as_of)
+    ctx['as_of'] = as_of
     return render(request, 'finreports/balance_sheet.html', ctx)
 
 
