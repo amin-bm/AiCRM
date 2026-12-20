@@ -601,3 +601,170 @@ class JournalXlsxTests(GrantMixin, SheetReaderMixin, LedgerTestMixin, TestCase):
         """با مجوز، فیلترِ خراب ``400`` می‌دهد نه فایلِ بی‌ربط (``refuse``)."""
         r = self.client.get(self.url, {'account': '999999', 'export': 'xlsx'})
         self.assertEqual(r.status_code, 400)
+
+
+class PlBsXlsxTests(GrantMixin, SheetReaderMixin, LedgerTestMixin, TestCase):
+    """خروجی Excelِ صورت سود و زیان و ترازنامه.
+
+    چیزی که اینجا مهم است «فایل ساخته شد» نیست؛ سه چیز دیگر است:
+
+    * ستون‌های پولی باید *عدد* باشند (وگرنه جمع‌کردن در اکسل کار نمی‌کند) و
+      ستون «سهم» باید متن بماند — درصد را اگر عدد بگذاری کاربر با قالبِ پولی
+      «۷۰۰,۰۰۰ ٪» می‌بیند.
+    * ردیف‌های «کنترل» (جمع، تراز، کراس‌چک) نباید *داده* شمرده شوند؛ دامنهٔ
+      ``AutoFilter`` که ``build`` روی جدول می‌گذارد باید فقط قلم‌ها را بگیرد.
+    * گیتِ مجوز باید *قبل از* پارسِ فیلتر اجرا شود (دقیقاً مثل روزنامه):
+      کاربرِ بی‌مجوز با ``?start=abc`` باید ``403`` بگیرد نه ``400``.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.pl_url = reverse('finreports:pnl')
+        self.bs_url = reverse('finreports:balance_sheet')
+        # ``report.financial`` هم لازم است: خودِ صفحهٔ سود و زیان و ترازنامه
+        # بی‌آن ۴۰۳ می‌دهند، پس تستِ «دکمه» بدون آن معنایی ندارد.
+        self._grant(['report.view', 'report.financial', 'report.export'])
+        finalize_voucher(
+            self.make_voucher([(self.bank, Decimal('1000'), Decimal('0')),
+                               (self.sales, Decimal('0'), Decimal('1000'))]),
+            self.user)
+        finalize_voucher(
+            self.make_voucher([(self.expense, Decimal('300'), Decimal('0')),
+                               (self.bank, Decimal('0'), Decimal('300'))],
+                              when=date(2026, 5, 1)),
+            self.user)
+
+    # خواندن برچسب‌محور (نه شمارهٔ سطر) — همان منطق ``SheetReaderMixin``
+    @staticmethod
+    def _header(ws, first='کد'):
+        for row in ws.iter_rows(min_col=1, max_col=1):
+            if row[0].value == first:
+                return row[0].row
+        raise AssertionError(f'سربرگ «{first}» در فایل نیست')
+
+    def _column(self, ws, name, first='کد'):
+        head = self._header(ws, first)
+        for cell in ws[head]:
+            if cell.value == name:
+                return cell.column
+        raise AssertionError(f'ستون «{name}» نیست')
+
+    def _values(self, ws, name, first='کد'):
+        """مقدارهای یک ستون، از سطر زیر سربرگ تا اولین سطر خالی."""
+        col = self._column(ws, name, first)
+        head = self._header(ws, first)
+        out = []
+        for row in ws.iter_rows(min_row=head + 1, min_col=col, max_col=col):
+            if row[0].value is None:
+                break
+            out.append(row[0].value)
+        return out
+
+    def _labels(self, ws, first='کد'):
+        """همهٔ سطرهای ستون اول زیر سربرگ (جمع و ردیف‌های کنترل هم هست)."""
+        head = self._header(ws, first)
+        return [row[0].value for row in ws.iter_rows(min_row=head, min_col=1, max_col=1)
+                if row[0].value is not None]
+
+    def _cell(self, ws, label, name, first='کد'):
+        """سلولِ سطرِ «label» در ستونِ «name» — خواندن برچسب‌محور."""
+        col = self._column(ws, name, first)
+        head = self._header(ws, first)
+        for row in ws.iter_rows(min_row=head + 1, min_col=1, max_col=col):
+            if row[0].value == label:
+                return ws.cell(row=row[0].row, column=col).value
+        raise AssertionError(f'سطر «{label}» در فایل نیست')
+
+    def _workbook(self, url, **params):
+        params['export'] = 'xlsx'
+        r = self.client.get(url, params)
+        self.assertEqual(r.status_code, 200)
+        return openpyxl.load_workbook(io.BytesIO(r.content))
+
+    # ---- صورت سود و زیان ------------------------------------------------
+    def test_pnl_sheets(self):
+        wb = self._workbook(self.pl_url)
+        self.assertEqual(wb.sheetnames, ['درآمد', 'هزینه', 'خلاصه'])
+        ws = wb['درآمد']
+        self.assertTrue(ws.sheet_view.rightToLeft)
+        self.assertEqual(ws['A1'].value, 'صورت سود و زیان')
+
+    def test_pnl_money_is_number_and_share_is_text(self):
+        ws = self._workbook(self.pl_url)['درآمد']
+        amounts = self._values(ws, 'مبلغ')
+        shares = self._values(ws, 'سهم از کل٪')
+        self.assertEqual(amounts[0], 1000)          # سطرِ داده، نه سطرِ جمع
+        self.assertTrue(all(isinstance(v, (int, float)) for v in amounts))
+        self.assertTrue(all(isinstance(v, str) and v.endswith('٪') for v in shares))
+
+    def test_pnl_totals_and_net(self):
+        wb = self._workbook(self.pl_url)
+        income = wb['درآمد']
+        self.assertIn('جمع درآمد', self._labels(income))
+        self.assertEqual(self._values(income, 'مبلغ')[-1], 1000)
+        summary = wb['خلاصه']
+        self.assertIn('سود (زیان) خالص', self._labels(summary, 'عنوان'))
+        self.assertEqual(self._cell(summary, 'سود (زیان) خالص', 'مبلغ', 'عنوان'), 700)
+        self.assertEqual(self._cell(summary, 'کل درآمد', 'مبلغ', 'عنوان'), 1000)
+        self.assertEqual(self._cell(summary, 'کل هزینه', 'مبلغ', 'عنوان'), 300)
+
+    # ---- ترازنامه -------------------------------------------------------
+    def test_bs_sheets(self):
+        wb = self._workbook(self.bs_url)
+        self.assertEqual(wb.sheetnames, ['ترازنامه', 'کنترل و سازگاری'])
+        self.assertEqual(wb['ترازنامه']['A1'].value, 'ترازنامه')
+
+    def test_bs_money_columns_are_numbers(self):
+        ws = self._workbook(self.bs_url)['ترازنامه']
+        head = self._header(ws, 'گروه')
+        for name in ('مانده', 'ماندهٔ اول دوره', 'گردش دوره'):
+            col = self._column(ws, name, 'گروه')
+            values = [cell.value for row in ws.iter_rows(min_row=head + 1, min_col=col,
+                                                        max_col=col)
+                      for cell in row if isinstance(cell.value, (int, float))]
+            self.assertTrue(values, f'ستون «{name}» هیچ عددی ندارد')
+
+    def test_bs_totals_and_equation_are_rows(self):
+        ws = self._workbook(self.bs_url)['ترازنامه']
+        labels = self._labels(ws, 'گروه')
+        for label in ('جمع دارایی', 'جمع بدهی', 'جمع سرمایه (با نتیجهٔ انباشته)'):
+            self.assertIn(label, labels)
+        check = self._workbook(self.bs_url)['کنترل و سازگاری']
+        check_labels = self._labels(check, 'مورد')
+        for label in ('تراز آزمایشی', 'معادلهٔ ترازنامه', 'سازگاری با صورت سود و زیان'):
+            self.assertIn(label, check_labels)
+
+    def test_button_only_with_perm(self):
+        for url in (self.pl_url, self.bs_url):
+            body = self.client.get(url).content.decode()
+            self.assertIn('خروجی Excel', body)
+            self.assertIn('export=xlsx', body)
+        self._grant(['report.view', 'report.financial'])
+        for url in (self.pl_url, self.bs_url):
+            self.assertNotIn('خروجی Excel', self.client.get(url).content.decode())
+
+    def test_missing_export_perm_is_403_regardless_of_filters(self):
+        """بی‌مجوز → ``403`` برای هر فیلتری؛ نه ``400`` و نه ``500``."""
+        # ``report.financial`` می‌ماند تا گیتِ *خروجی* سنجیده شود، نه گیتِ
+        # «دیدنِ صفحهٔ مالی» — آن یکی بی‌این مجوز خودبه‌خود ۴۰۳ می‌دهد و
+        # تست، بی‌آنکه چیزی ثابت شود، سبز می‌شود.
+        self._grant(['report.view', 'report.financial'])
+        for url, bad in ((self.pl_url, {'start': 'نه-تاریخ-است'}),
+                         (self.bs_url, {'as_of': 'نه-تاریخ-است'})):
+            for params in ({}, bad, dict(bad, fy='999999')):
+                with self.subTest(url=url, **params):
+                    r = self.client.get(url, dict(params, export='xlsx'))
+                    self.assertEqual(r.status_code, 403)
+
+    def test_bad_filter_with_perm_is_refused(self):
+        """با مجوز ولی فیلتر خراب: فایلِ «با عددِ بی‌ربط» ساخته نمی‌شود."""
+        r = self.client.get(self.pl_url, {'start': 'نه-تاریخ-است', 'export': 'xlsx'})
+        self.assertEqual(r.status_code, 400)
+        r = self.client.get(self.bs_url, {'as_of': 'نه-تاریخ-است', 'export': 'xlsx'})
+        self.assertEqual(r.status_code, 400)
+
+    def test_html_default_unchanged(self):
+        for url in (self.pl_url, self.bs_url):
+            r = self.client.get(url)
+            self.assertEqual(r.status_code, 200)
+            self.assertNotIn('attachment', r.get('Content-Disposition', ''))

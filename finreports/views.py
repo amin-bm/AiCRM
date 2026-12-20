@@ -314,6 +314,12 @@ def pnl(request):
         ctx['pnl'] = reports.profit_and_loss(company, fy, start=start, end=end)
     ctx['start'] = start
     ctx['end'] = end
+    if xlsx.wants(request):
+        xlsx.ensure(user, company)
+        if ctx['selected_error']:
+            return xlsx.refuse('تاریخ واردشده معتبر نیست؛ فایل با فیلتر خراب ساخته نمی‌شود.')
+        return xlsx.export(request, user, company, 'صورت سود و زیان', xlsx.pnl_sheets(ctx),
+                           f'pnl-{fy.start_date}-{fy.end_date}' if fy else 'pnl')
     return render(request, 'finreports/pnl.html', ctx)
 
 
@@ -350,6 +356,12 @@ def balance_sheet(request):
     else:
         ctx['bs'] = reports.balance_sheet(company, fy, as_of=as_of)
     ctx['as_of'] = as_of
+    if xlsx.wants(request):
+        xlsx.ensure(user, company)
+        if ctx['selected_error']:
+            return xlsx.refuse('تاریخ واردشده معتبر نیست؛ فایل با فیلتر خراب ساخته نمی‌شود.')
+        return xlsx.export(request, user, company, 'ترازنامه',
+                           xlsx.balance_sheet_sheets(ctx), 'balance-sheet')
     return render(request, 'finreports/balance_sheet.html', ctx)
 
 

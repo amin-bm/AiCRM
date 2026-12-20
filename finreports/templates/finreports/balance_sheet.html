@@ -1,10 +1,12 @@
 {% extends 'base.html' %}
+{% load reports_links %}
 {% block title %}ترازنامه — AiCRM{% endblock %}
 {% block content %}
 <div class="page-head">
   <h1>ترازنامه</h1>
   {% if bs.fiscal_year %}<p class="muted">شرکت: {{ company.name }} — تا پایان سال مالی {{ bs.fiscal_year.name }}</p>{% endif %}
   <div class="report-actions">
+    {% if can_export and not selected_error %}<a class="btn btn-ghost" href="{% href 'finreports:balance_sheet' export='xlsx' %}">خروجی Excel</a>{% endif %}
     <button class="btn btn-ghost" onclick="window.print()">چاپ</button>
     <a class="btn btn-ghost" href="{% url 'finreports:hub' %}">گزارش‌ها</a>
   </div>

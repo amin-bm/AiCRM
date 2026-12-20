@@ -692,3 +692,152 @@ def cash_bank_sheets(ctx):
                      f'{b.get("count") or 0} قلم'],
         })
     return sheets
+
+
+def _report_info(fiscal_year, extra=()):
+    """خط‌های توضیحیِ مشترک همهٔ گزارش‌ها (بالای هر برگه).
+
+    «سال مالی انتخاب نشده» باید در *فایل* هم دیده شود نه فقط در صفحه:
+    کاربری که فایل را برای حسابرس می‌فرستد، بدون این خط عدد را به همهٔ
+    دوره‌ها نسبت می‌دهد.
+    """
+    info = []
+    if fiscal_year is not None:
+        info.append(f'سال مالی: {fiscal_year.name} ({fiscal_year.start_date} تا {fiscal_year.end_date})')
+    else:
+        info.append('سال مالی: انتخاب نشده — گزارش همهٔ دوره‌هاست.')
+    info.extend(extra)
+    return info
+
+
+def _pl_rows(rows):
+    """ردیف‌های ``income_rows``/``expense_rows`` به شکل جدولِ برگه.
+
+    هر سه ستون پولیِ سرویس می‌آید (بدهکار/بستانکار/مبلغ) تا فایل با صفحه
+    یکی باشد؛ «سهم٪» پول نیست و به‌صورت متن نوشته می‌شود تا با قالبِ رقم
+    و جداکنندهٔ هزارِ ستون‌های پولی اشتباه گرفته نشود.
+    """
+    out = []
+    for r in rows or []:
+        acct = r.get('account')
+        share = r.get('share')
+        out.append([getattr(acct, 'code', ''), getattr(acct, 'name', ''),
+                    r.get('debit'), r.get('credit'), r.get('amount'),
+                    f'{share}٪' if share is not None else ''])
+    return out
+
+
+def _common_notes(data, plural='این فیلتر'):
+    """هشدارهایی که *همهٔ* برگه‌های یک گزارش باید ببینند."""
+    notes = []
+    if data.get('empty'):
+        notes.append(f'هشدار: داده‌ای برای {plural} وجود ندارد.')
+    if data.get('foreign_account_lines'):
+        notes.append(f"هشدار: {data['foreign_account_lines']} قلم به حسابِ متعلق به شرکت دیگری "
+                     f'اشاره می‌کند ({data.get("foreign_amount")}).')
+    if data.get('omitted_zero'):
+        notes.append(f'{data["omitted_zero"]} حساب بدون مانده در این گزارش نیامده است.')
+    return notes
+
+
+_PNL_HEADERS = ['کد', 'حساب', 'بدهکار', 'بستانکار', 'مبلغ', 'سهم از کل٪']
+_PNL_MONEY = (2, 3, 4)
+
+
+def pnl_sheets(ctx):
+    """«صورت سود و زیان» از کانتکستِ *همان* صفحه.
+
+    سه برگه: درآمد، هزینه و خلاصه. جدول‌ها یک سرِ هم ``rows`` خالی
+    می‌دهند (نه استثنا)؛ صفحهٔHTML هم برای دادهٔ خالی رندر می‌شود و فایل
+    باید همان کار را بکند — کاربر فقط هشدار «داده‌ای نیست» را می‌بیند.
+
+    «سود/زیان خالص» یک *ردیف* در برگهٔ خلاصه است، نه ``totals``: ``build``
+    ردیف‌های ``totals`` را زیر جدول و جدا از ``rows`` می‌گذارد و اینجا عدد
+    باید با دو عدد دیگرِ برگه مقایسه خوانده شود.
+    """
+    pl = ctx.get('pnl') or {}
+    fy = pl.get('fiscal_year')
+    extra = []
+    if ctx.get('start') or ctx.get('end'):
+        extra.append(f'از تاریخ: {ctx.get("start") or "آغاز"} — تا تاریخ: {ctx.get("end") or "پایان"}')
+    info = _report_info(fy, extra)
+
+    notes = _common_notes(pl)
+    if not pl.get('equation_ok', True):
+        notes.append('هشدار: جمع درآمد − جمع هزینه با نتیجهٔ خالص نمی‌خواند.')
+
+    sheets = [
+        {'name': 'درآمد', 'headers': _PNL_HEADERS, 'money': _PNL_MONEY,
+         'rows': _pl_rows(pl.get('income_rows')),
+         'totals': [['جمع درآمد', '', '', '', pl.get('income_total'), '']],
+         'notes': notes, 'info': info},
+        {'name': 'هزینه', 'headers': _PNL_HEADERS, 'money': _PNL_MONEY,
+         'rows': _pl_rows(pl.get('expense_rows')),
+         'totals': [['جمع هزینه', '', '', '', pl.get('expense_total'), '']],
+         'notes': notes, 'info': info},
+    ]
+
+    margin = pl.get('margin')
+    sheets.append({
+        'name': 'خلاصه', 'headers': ['عنوان', 'مبلغ', 'توضیح'], 'money': (1,),
+        'rows': [['کل درآمد', pl.get('income_total'), ''],
+                 ['کل هزینه', pl.get('expense_total'), ''],
+                 ['سود (زیان) خالص', pl.get('net'), ''],
+                 ['حاشیهٔ سود', None,
+                  f'{margin}٪' if margin is not None else '— (درآمد صفر است)']],
+        'totals': [['جمع بررسی شد', len(sheets[0]['rows']) + len(sheets[1]['rows']), '', '']],
+        'notes': notes, 'info': info,
+    })
+    return sheets
+
+
+def balance_sheet_sheets(ctx):
+    """«ترازنامه» از کانتکستِ همان صفحه، به‌علاوهٔ برگهٔ کنترلِ سازگاری.
+
+    برگهٔ دوم عمداً جداست: پرسشِ «این عدد از کجا آمد» (ماندهٔ اول دوره
+    با نتیجهٔ دوره جمع می‌شود؟ با صورت سود و زیان می‌خواند؟) جوابِ
+    جدولی دارد، نه یک جمعِ پایینِ ستون. ``all_balanced``/``equation_ok``/
+    ``pl_matches_result`` سه *ادعای* متفاوت‌اند و اگر یکی‌شان falsehood
+    شود کاربر باید در فایل ببیند کدام است.
+    """
+    bs = ctx.get('bs') or {}
+
+    extra = [f'تا تاریخ: {bs["as_of"]}'] if bs.get('as_of') is not None else []
+    info = _report_info(bs.get('fiscal_year'), extra)
+    notes = _common_notes(bs)
+    if not bs.get('equation_ok', True):
+        notes.append('هشدار: دارایی با جمع بدهی و سرمایه برابر نیست — فایل را قبل از استفاده بررسی کنید.')
+
+    headers = ['گروه', 'کد', 'حساب', 'مانده', 'ماندهٔ اول دوره', 'گردش دوره', 'وضعیت']
+    rows = []
+    for key, label in (('assets_rows', 'دارایی'), ('liabilities_rows', 'بدهی'),
+                       ('equity_rows', 'سرمایه')):
+        for r in bs.get(key) or []:
+            acct = r.get('account')
+            rows.append([label, getattr(acct, 'code', ''), getattr(acct, 'name', ''),
+                         r.get('amount'), r.get('opening'), r.get('movement'),
+                         'ماندهٔ غیرمعمول' if r.get('abnormal') else '—'])
+    totals = [
+        ['جمع دارایی', '', '', bs.get('assets_total'), '', '', ''],
+        ['جمع بدهی', '', '', bs.get('liabilities_total'), '', '', ''],
+        ['جمع سرمایه (با نتیجهٔ انباشته)', '', '', bs.get('equity_total'), '', '', ''],
+        ['دارایی − (بدهی + سرمایه)', '', '', bs.get('delta'), '', '',
+         'تراز است' if bs.get('equation_ok') else 'عدم توازن!'],
+    ]
+
+    matches = bs.get('pl_matches_result')
+    verdict = {True: 'با صورت سود و زیان می‌خواند',
+               False: 'با صورت سود و زیان نمی‌خواند'}.get(matches, 'بررسی نشد')
+    check = {
+        'name': 'کنترل و سازگاری', 'headers': ['مورد', 'مبلغ', 'وضعیت'], 'money': (1,),
+        'rows': [['ماندهٔ اول دوره (نتیجهٔ انباشته)', bs.get('opening_result'), ''],
+                 ['نتیجهٔ دورهٔ جاری', bs.get('current_period_result'), ''],
+                 ['نتیجهٔ انباشته تا تاریخ گزارش', bs.get('retained_earnings'), ''],
+                 ['تراز آزمایشی', None, 'متوازن است' if bs.get('all_balanced') else 'متوازن نیست'],
+                 ['معادلهٔ ترازنامه', None,
+                  'برقرار است' if bs.get('equation_ok') else 'برقرار نیست'],
+                 ['سازگاری با صورت سود و زیان', None, verdict]],
+        'notes': notes, 'info': info,
+    }
+    return [{'name': 'ترازنامه', 'headers': headers, 'rows': rows,
+             'money': (3, 4, 5), 'totals': totals, 'notes': notes, 'info': info}, check]
