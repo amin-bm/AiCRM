@@ -62,12 +62,37 @@ def ensure_manager_access(member):
     return access
 
 
-def grant(user, company, role):
-    """اعطای نقش حسابداری به یک عضو شرکت (update or create)."""
-    access, _ = MemberAccess.objects.update_or_create(
-        member__user=user, member__company=company,
-        defaults={'role': role},
-    )
+def grant(member, role, assigned_by=None):
+    """اعطای یک نقش حسابداری به یک عضویت (ایجاد یا به‌روزرسانی ``MemberAccess``).
+
+    امضا عمداً با ``revoke(member)`` قرینه است: منبع حقیقتِ دسترسی *عضویت* است
+    («کدام عضویت، در کدام شرکت»)، نه «کاربر + شرکت». ساختن ``MemberAccess``
+    از ``user``/``company`` یعنی یک کوئریِ اضافه روی ``CompanyMember`` که
+    خودش هم می‌تواند به عضویتِ اشتباه برسد.
+
+    نسخهٔ پیشین ``update_or_create(member__user=..., member__company=...)`` بود.
+    آن traversal معتبر است (روی ``CompanyMember`` باز می‌شود)، پس در مسیرِ
+    «سطر از قبل هست» نقش درست ویرایش می‌شد و خطایی هم نشان نمی‌داد — ولی در
+    مسیرِ *ایجاد*، دجنگو فیلد ناشناخته را دور می‌ریخت و ``MemberAccess`` با
+    ``member=NULL`` ساخته می‌شد → ``IntegrityError: null value in column
+    "member_id"``. یعنی دقیقاً «اولین تخصیصِ نقش به یک کاربرِ تازه» می‌مرد.
+    چون هیچ صدایش‌زنندهٔ زنده‌ای نداشت، اشکال هرگز خود را نشان نداد و تا با
+    تستِ دستی کشف شد. ``ledger/tests_access.py`` حالا نگهبانش است.
+
+    ``assigned_by`` فقط وقتی نوشته می‌شود که پاس داده شود: در
+    ``update_or_create`` هرچه در ``defaults`` بیاید روی سطرِ موجود هم اعمال
+    می‌شود، پس اگر بی‌قید و شرط می‌گذاشتیم، تخصیصِ دوبارهٔ نقش، تخصیص‌دهندهٔ
+    اولیه را پاک می‌کرد.
+    """
+    # نگهبانِ بین‌شرکتی: ``perms_of`` نقش را از ``member__company`` پیدا می‌کند
+    # ولی *مجوزها* از خودِ نقش می‌آیند؛ نقشِ شرکت «ب» روی عضویتِ شرکت «الف»
+    # یعنی نشتیِ دسترسی بین دو شرکت. نقش‌ها در این طرح همیشه مال خودِ شرکت‌اند.
+    if role is not None and role.company_id != member.company_id:
+        raise ValueError('نقش متعلق به شرکت دیگری است؛ تخصیص بین‌شرکتی ممنوع است.')
+    defaults = {'role': role}
+    if assigned_by is not None:
+        defaults['assigned_by'] = assigned_by
+    access, _ = MemberAccess.objects.update_or_create(member=member, defaults=defaults)
     return access
 
 
