@@ -348,8 +348,12 @@ def record_count(line, user, counted_qty):
     line.counted_by = user
     line.counted_at = timezone.now()
     line.save(update_fields=['counted_qty', 'counted_by', 'counted_at'])
+    # ``new=`` و نه ``extra=``: پارامترِ ``extra`` در ``log_event`` هرگز در
+    # بدنه استفاده نمی‌شد — داده بی‌صدا دور ریخته می‌شد و سطرِ تاریخچهٔ
+    # «شمارش ثبت شد» نمی‌گفت *چه* شمارش شده. با حذفِ آن پارامترِ مرده، این
+    # صدا زدن باید واقعاً داده ببرد.
     log_event(line.count.company, user, 'inventory.count_record', line.count,
-              extra={'line': line.pk, 'qty': str(counted_qty)})
+              new={'line': line.pk, 'qty': str(counted_qty)})
     return line
 
 

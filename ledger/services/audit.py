@@ -3,21 +3,34 @@
 from ..models import AuditLog
 
 
-def log_event(company, user, action, obj=None, *, old=None, new=None, ip=None, extra=None):
+def log_event(company, user, action, obj=None, *, old=None, new=None, ip=None,
+              label=None, obj_repr=None):
     """ثبت یک رویداد. ``obj`` می‌تواند هر مدل با FK به شرکت باشد.
 
     - ``old``/``new`` دیکشنری JSON از تغییرات (قبل/بعد).
     - اگر ``user`` احراز هویت نشده باشد، ``user=None`` ثبت می‌شود.
     - خطا در ثبت لاگ نباید عملیات اصلی را بشکند؛ اما در تراکنش اتمیک
       صدا زده می‌شود تا «رویداد مالی بدون لاگ» نماند.
+
+    ``label``/``obj_repr`` برای رویدادهایی که *شیء ORM ندارند*: خروجی‌گیری
+    گزارش (``finreports``) روی هیچ ردیفی نوشته نمی‌شود، ولی «چه‌کسی چه
+    گزارشی را بیرون برد» همان چیزی است که حسابرس می‌خواهد. بدون این دو
+    پارامتر،``model_name``/``object_repr`` خالی ثبت می‌شد و فهرستِ تاریخچه
+    در ادمین فقط «خروجی‌گیری —» نشان می‌داد؛ یعنی سطرِ بی‌محتوا. با آن‌ها
+    سطر به «خروجی‌گیری — تراز آزمایشی» خوانده می‌شود.
+
+    توجه: این سرویس *عمداً* خطا را نمی‌خورد. اگر ثبت لاگ شکست بخورد، صدا
+    زننده تصمیم می‌گیرد: یا عملیات بی‌لاگ ادامه می‌یابد یا بی‌لاگ نمی‌ماند.
+    برای «خروجی‌گیری» تصمیمِ دوم گرفته شده (no audit ⇒ no export)، چون
+    فایلِ اکسل یک‌بار دانلود شود دیگر برنمی‌گردد.
     """
     return AuditLog.objects.create(
         company=company,
         user=user if getattr(user, 'is_authenticated', False) else None,
         action=action,
-        model_name=_model_label(obj),
+        model_name=(label if label is not None else _model_label(obj))[:60],
         object_id=str(obj.pk) if obj is not None and getattr(obj, 'pk', None) is not None else '',
-        object_repr=_obj_repr(obj),
+        object_repr=(_obj_repr(obj) if obj_repr is None else str(obj_repr))[:200],
         old_data=old,
         new_data=new,
         ip=ip,

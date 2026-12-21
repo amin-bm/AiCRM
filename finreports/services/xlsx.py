@@ -16,6 +16,9 @@ CSV این دو را نمی‌دهد: عدد متن می‌شود (``SUM`` کا�
 - ``Decimal`` → ``int``/``float``؛ فرمت ``#,##0.00`` نمایش را تضمین می‌کند.
 - نام برگه به ۳۱ کاراکتر و کاراکترهای ممنوعِ اکسل (``[]:*?/\\``) کوتاه
   می‌شود، وگرنه اکسل فایل را «خراب» باز می‌کند.
+- هر خروجی یک سطر ``AuditLog`` دارد (``_audit``). فایلِ دانلودشده دیگر
+  برنمی‌گردد، پس «چه‌کسی چه گزارشی را با چه فیلتری بیرون برد» باید در جایی
+  ثبت بماند؛ و اگر ثبت لاگ نشد، خروجی هم داده نمی‌شود.
 """
 import io
 from decimal import Decimal, InvalidOperation
@@ -25,6 +28,9 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.http import HttpResponse
 from django.utils import timezone
+from core.utils import client_ip
+from ledger.models import AuditLog
+from ledger.services.audit import log_event
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
@@ -275,16 +281,67 @@ def ensure(user, company):
         raise PermissionDenied
 
 
+# سطرِ تاریخچه برای خروجی‌ها شیء ORM ندارد، پس برچسبِ ثابت می‌گیرد. کوتاه
+# نگهش داشتیم: ``AuditLog.model_name`` سقفِ ۶۰ کاراکتر دارد و برشِ بی‌صدا
+# از برچسبِ ناخوانا بدتر است.
+AUDIT_LABEL = 'finreports.export'
+
+# طولِ رشتهٔ فیلترها در لاگ. QUERY_STRING می‌تواند بلند باشد (مثلاً فهرست
+# طولانی از account) ولی سطرِ تاریخچه برای «کدام گزارش با کدام قید» است، نه
+# آرشیوِ کوئری؛ سقف ۲۰۰ یعنی سطر در ادمین خوانده می‌شود.
+FILTERS_MAX = 200
+
+
+def _audit(request, user, company, title, sheets, filename_base, size):
+    """یک سطر ``AuditLog`` برای این خروجی.
+
+    چرا *اجباری* (no audit ⇒ no export): فایلِ اکسل یک‌بار دانلود شود
+    برنمی‌گردد و داده از مرزِ سیستم بیرون می‌رود؛ معماریِ پروژه هم export را
+    در زمرهٔ «عملیات حساس با Audit」 آورده. اگر ثبت لاگ بشکند، لاگِ خورده‌
+    شده را با ``try/except`` نادیده نمی‌گیریم: سطرِ بی‌لاگ یعنی کسی می‌تواند
+    با دست‌کاریِ دیتابیس بی‌صدا خروجی بگیرد. هزینه‌اش این است که یک
+    اشکالِ موقتِ دیتابیس خروجی را می‌بندد (۵۰۰) — برای دادهٔ مالی، این
+    انتخابِ درستی است.
+
+    چیزی که ثبت می‌شود: چه‌کسی، برای کدام شرکت، کدام گزارش، با چه فیلترهایی،
+    چند برگه و چند بایت. *مقدارِ* پول ثبت نمی‌شود: تاریخچه جایِ دادهٔ مالی
+    نیست و خودِ فیلترها هم تا ۲۰۰ کاراکتر بریده می‌شوند.
+    """
+    log_event(
+        company, user, AuditLog.Action.EXPORT,
+        ip=client_ip(request),
+        label=AUDIT_LABEL,
+        obj_repr=title,
+        new={
+            'report': str(filename_base),
+            'title': _text(title)[:200],
+            'filters': (request.META.get('QUERY_STRING') or '')[:FILTERS_MAX],
+            # نامِ برگه‌ها، نه ردیف‌ها: برای حسابرس «آیا این فایل کلِ دفتر را
+            # برد؟» مهم است، نه مبالغ.
+            'sheets': [_text(spec.get('name') if isinstance(spec, dict) else spec)[:31]
+                       for spec in list(sheets)[:20]],
+            'bytes': int(size),
+        },
+    )
+
+
 def export(request, user, company, title, sheets, filename_base, notes=()):
-    """``HttpResponse`` یک فایل xlsx — با گیت ``report.export``.
+    """``HttpResponse`` یک فایل xlsx — با گیت ``report.export`` و لاگِ تاریخچه.
 
     گیت لایهٔ دفاعیِ دوم است؛ ویو پیش از این ``ensure`` را صدا زده. بدون مجوز
     ``403``.
+
+    ترتیبِ سه قدم عمداً همین است: گیت ← ساختِ فایل ← لاگ. لاگ *آخرین* قدم
+    است تا سطرِ تاریخچه هیچ‌وقت «فایلِ تحویل‌شده» را گزارش نکند وقتی فایل
+    ساخته نشده؛ و چون قبل از ``return`` است، خطایش به کاربر می‌رسد و فایل
+    بی‌لاگ بیرون نمی‌رود.
     """
     ensure(user, company)
     buf = io.BytesIO()
     build(sheets, company=company, title=title, notes=notes).save(buf)
-    resp = HttpResponse(buf.getvalue(), content_type=CONTENT_TYPE)
+    payload = buf.getvalue()
+    _audit(request, user, company, title, sheets, filename_base, len(payload))
+    resp = HttpResponse(payload, content_type=CONTENT_TYPE)
     slug = ''.join(ch if ch.isalnum() or ch in '-_.' else '-' for ch in str(filename_base))
     fa = quote(f'{title}.xlsx')
     resp['Content-Disposition'] = (f"attachment; filename=\"{slug or 'report'}.xlsx\"; "

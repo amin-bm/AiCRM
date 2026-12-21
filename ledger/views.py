@@ -18,6 +18,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from accounts.models import CompanyMember
 from companies.models import Company
+from core.utils import client_ip
 
 from .models import Account, Cheque, FiscalYear, Voucher
 from .services.access import user_can
@@ -61,7 +62,9 @@ def _resolve_company(request, user):
 
 
 def _ip(request):
-    return request.META.get('REMOTE_ADDR')
+    # یک‌جا تعریف شده در ``core.utils`` تا خواندنِ IP بین لاگِ اسناد و
+    # لاگِ خروجی‌گیریِ گزارش‌ها یکی بماند (دو تعریف = دو رفتار).
+    return client_ip(request)
 
 
 def _perm_ctx(request, user, company):
