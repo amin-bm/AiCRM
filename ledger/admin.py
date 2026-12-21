@@ -32,7 +32,7 @@ from .models import (
     VoucherLine,
 )
 from .services import access
-from .services.audit import log_event
+from .services.audit import client_ip, log_event
 
 
 class VoucherLineInline(admin.TabularInline):
@@ -103,11 +103,6 @@ class FiscalYearAdmin(admin.ModelAdmin):
 _AFFECTED_PREVIEW = 25
 
 
-def _client_ip(request):
-    """IPِ عملیات — سطرِ تاریخچهٔ بی‌IP، نصفِ سند است."""
-    return request.META.get('REMOTE_ADDR')
-
-
 @admin.register(AccountRole)
 class AccountRoleAdmin(admin.ModelAdmin):
     list_display = ('name', 'company', 'is_system', 'member_count')
@@ -174,7 +169,7 @@ class AccountRoleAdmin(admin.ModelAdmin):
             old={**base, 'permissions': list(old_permissions)},
             new={**base, 'permissions': list(role.permissions or [])},
             obj_repr=f'{role.name} — {len(members)} عضو',
-            ip=_client_ip(request),
+            ip=client_ip(request),
         )
 
 
@@ -218,7 +213,7 @@ class MemberAccessAdmin(admin.ModelAdmin):
         تاریخچه سند است، نه فرمِ پرشده.
         """
         actor = request.user
-        ip = _client_ip(request)
+        ip = client_ip(request)
         assigned_by = obj.assigned_by or actor
 
         if not change:
@@ -244,7 +239,7 @@ class MemberAccessAdmin(admin.ModelAdmin):
 
     def delete_model(self, request, obj):
         """حذف از این ادمین = سلبِ دسترسی؛ همان ``revoke`` سرویس، با سطرِ تاریخچه."""
-        access.revoke(obj.member, assigned_by=request.user, ip=_client_ip(request))
+        access.revoke(obj.member, assigned_by=request.user, ip=client_ip(request))
 
 
 @admin.register(LedgerSetting)
@@ -266,14 +261,46 @@ class PartyRoleAdmin(admin.ModelAdmin):
     list_display = ('name', 'code')
 
 
+class AuditActionFilter(admin.SimpleListFilter):
+    """فیلترِ «نوع عملیات» — با اکشن‌های پویا هم سازگار است.
+
+    ``list_filter=('action',)`` فقط بر پایهٔ ``choices`` فیلد کار می‌کرد؛
+    یعنی اکشن‌هایی که در ``AuditLog.Action`` اعلام نشده‌اند (و ۳۰ خانواده از
+    ۳۹ خانوادهٔ این پروژه تا دیروز همان‌ها بودند) *اصلاً* در سایدبار نبودند و
+    تاریخچه از آن‌ها کور بود. این فیلتر همان فهرست را می‌دهد، به‌علاوهٔ
+    واریانت‌های پویا؛ و ``label_for`` هم ستونِ فهرست را فارسی می‌کند.
+    """
+
+    title = 'نوع عملیات'
+    parameter_name = 'action'
+
+    def lookups(self, request, model_admin):
+        return AuditLog.filter_choices()
+
+    def queryset(self, request, queryset):
+        if self.value():
+            return queryset.filter(action=self.value())
+        return queryset
+
+
 @admin.register(AuditLog)
 class AuditLogAdmin(admin.ModelAdmin):
-    list_display = ('created_at', 'company', 'user', 'action',
+    list_display = ('created_at', 'company', 'user', 'action_label',
                     'model_name', 'object_id', 'ip')
-    list_filter = ('action', 'company')
+    list_filter = (AuditActionFilter, 'company')
     search_fields = ('user__username', 'action')
     date_hierarchy = 'created_at'
     readonly_fields = tuple(f.name for f in AuditLog._meta.fields)
+
+    @admin.display(ordering='action')
+    def action_label(self, obj):
+        """«نوع عملیات» به فارسی — حتی برای اکشن‌های پویا.
+
+        ``action`` خام برای حسابرس ``inventory.movement.purchase_in`` است؛
+        او باید «تراکنش موجودی — ورود خرید» را ببیند. جستجو (``search_fields``)
+        هنوز روی خودِ کد کار می‌کند.
+        """
+        return AuditLog.label_for(obj.action)
 
     def has_add_permission(self, request):
         return False

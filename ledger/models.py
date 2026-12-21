@@ -459,21 +459,160 @@ class AuditLog(models.Model):
     """
 
     class Action(models.TextChoices):
-        """نام‌ها با قرارداد نقطه‌دار ``app.action`` (هم‌نام با کدهای مجوز در permissions)."""
+        """انواع رویدادِ تاریخچه — «منبعِ حقیقت» برای ``log_event``.
+
+        قراردادِ نام‌ها: ``app.action`` برای رویدادهای ایستا و
+        ``app.action.واریانت`` برای آن‌هایی که به نوعِ شیء بستگی دارند
+        (پیشوندهایشان در ``DYNAMIC_ACTIONS`` است، نه اینجا).
+
+        چرا این فهرست باید *کامل* باشد و نه نمونه‌ای: ``log_event`` هر اکشنِ
+        اعلام‌نشده را رد می‌کند و ``AuditActionFilter`` در ادمین همین فهرست را
+        فیلتر می‌دهد. تا دیروز enum ۱۴ اکشن داشت در حالی که کد ۳۹ خانواده
+        می‌نوشت؛ نتیجه‌اش یک فیلترِ بی‌فایده بود: ۳۰ خانوادهٔ واقعی (چک،
+        خرید/فروش، انبار، پرداخت مستقل) *اصلاً قابل فیلتر نبودند* و
+        ``login``/``logout``/``login_failed`` هم هیچ‌وقت نوشته نمی‌شدند. یعنی
+        سؤالِ حسابرس مثل «چه‌کسی چک را تسویه کرد» بی‌جواب می‌ماند. نگهبانش
+        تست ``ledger/tests_audit_actions.py`` است که کل ریپو را پیمایش می‌کند.
+        """
+
+        # --- نشست کاربر (``company`` تهی است: رویداد سراسری است) ---
+        LOGIN = 'login', 'ورود'
+        LOGOUT = 'logout', 'خروج'
+        LOGIN_FAILED = 'login_failed', 'ورود ناموفق'
+
+        # --- سند حسابداری ---
         VOUCHER_CREATE = 'voucher.create', 'ایجاد سند'
         VOUCHER_UPDATE = 'voucher.update', 'ویرایش سند'
         VOUCHER_DELETE = 'voucher.delete', 'حذف سند'
         VOUCHER_FINALIZE = 'voucher.finalize', 'نهایی‌سازی سند'
         VOUCHER_REVERSE = 'voucher.reverse', 'برگشت سند'
+
+        # --- سال مالی و دوره ---
         FISCAL_CREATE = 'fiscal.create', 'ایجاد سال مالی'
         FISCAL_OPEN_CARRYFORWARD = 'fiscal.open_carryforward', 'گشایش سال مالی با انتقال مانده'
         PERIOD_CLOSE = 'period.close', 'بستن دورهٔ مالی'
         PERIOD_REOPEN = 'period.reopen', 'بازگشایی دورهٔ مالی'
-        LOGIN = 'login', 'ورود'
-        LOGOUT = 'logout', 'خروج'
-        LOGIN_FAILED = 'login_failed', 'ورود ناموفق'
+
+        # --- چک ---
+        CHEQUE_CREATE = 'cheque.create', 'ثبت چک'
+        CHEQUE_SETTLE = 'cheque.settle', 'تسویهٔ چک'
+        CHEQUE_BOUNCE = 'cheque.bounce', 'برگشت چک'
+        CHEQUE_CANCEL = 'cheque.cancel', 'ابطال چک'
+
+        # --- پرداخت مستقل (بدون فاکتور) ---
+        LEDGER_PAYMENT_CREATE = 'ledger.payment_create', 'ثبت پرداخت مستقل'
+        LEDGER_PAYMENT_CANCEL = 'ledger.payment_cancel', 'ابطال پرداخت مستقل'
+
+        # --- خرید و فروش ---
+        TRADING_QUOTE_CREATE = 'trading.quote_create', 'ایجاد پیش‌فاکتور'
+        TRADING_QUOTE_CANCEL = 'trading.quote_cancel', 'لغو پیش‌فاکتور'
+        TRADING_QUOTE_CONVERT = 'trading.quote_convert', 'تبدیل پیش‌فاکتور به فاکتور'
+        TRADING_SALE_ISSUE = 'trading.sale_issue', 'صدور فاکتور فروش'
+        TRADING_SALE_CANCEL = 'trading.sale_cancel', 'لغو فاکتور فروش'
+        TRADING_SALE_RECEIVE = 'trading.sale_receive', 'دریافت وجه فاکتور فروش'
+        TRADING_INVOICE_ISSUE = 'trading.invoice_issue', 'صدور فاکتور'
+        TRADING_INVOICE_CANCEL = 'trading.invoice_cancel', 'لغو فاکتور'
+        TRADING_PAYMENT = 'trading.payment', 'دریافت/پرداخت فاکتور'
+        TRADING_PURCHASE_REGISTER = 'trading.purchase_register', 'ثبت فاکتور خرید'
+        TRADING_PURCHASE_PAY = 'trading.purchase_pay', 'پرداخت فاکتور خرید'
+        TRADING_PURCHASE_CANCEL = 'trading.purchase_cancel', 'لغو فاکتور خرید'
+
+        # --- انبار (ایستا؛ نوع‌دارها در ``DYNAMIC_ACTIONS``) ---
+        INVENTORY_OPENING = 'inventory.opening', 'مانده اولیهٔ انبار'
+        INVENTORY_TRANSFER = 'inventory.transfer', 'انتقال موجودی'
+        INVENTORY_DOC_UPDATE = 'inventory.doc_update', 'ویرایش سند انبار'
+        INVENTORY_COUNT_START = 'inventory.count_start', 'آغاز شمارش انبار'
+        INVENTORY_COUNT_LINE_ADD = 'inventory.count_line_add', 'افزودن قلم به شمارش'
+        INVENTORY_COUNT_RECORD = 'inventory.count_record', 'ثبت شمارش'
+        INVENTORY_COUNT_APPLY = 'inventory.count_apply', 'اعمال شمارش'
+        INVENTORY_COUNT_CANCEL = 'inventory.count_cancel', 'لغو شمارش'
+
+        # --- مجوز و خروجی‌گیری ---
         PERMISSION_CHANGE = 'permission_change', 'تغییر مجوز'
         EXPORT = 'export', 'خروجی‌گیری'
+
+    #: برچسب‌های یک‌بار-ساخته‌شده برای ``label_for`` (به‌جای ساختن در هر فراخوانی).
+    _ACTION_LABELS = dict(Action.choices)
+
+    #: پیشوندهای *پویا*: کدِ نهایی ``پیشوند.واریانت`` است.
+    #
+    #: چرا عضوِ ``Action`` نمی‌شوند: واریانتشان از enumِ مدلِ مقصد می‌آید
+    #: (``WarehouseDoc.Kind`` و ``StockMovement.Kind``) و تکرارش در ``Action``
+    #: یعنی روزی enum و کد از هم جدا می‌افتند — همان شکافی که ``login`` تا
+    #: دیروز داشت (اعلام‌شده ولی هرگز نوشته‌شده). تستِ نگهبان کلیدها را با
+    #: آن enumها مقایسه می‌کند.
+    DYNAMIC_ACTIONS = {
+        'inventory.doc_create': 'ایجاد سند انبار',
+        'inventory.doc_approve': 'تأیید سند انبار',
+        'inventory.doc_cancel': 'ابطال سند انبار',
+        'inventory.movement': 'تراکنش موجودی',
+    }
+
+    _DOC_KIND_LABELS = {'receipt': 'رسید انبار', 'issue': 'حوالهٔ انبار'}
+
+    #: واریانت‌های اعلام‌شده — برای فیلترِ ادمین و برچسبِ فارسی در فهرست.
+    DYNAMIC_VARIANTS = {
+        'inventory.doc_create': _DOC_KIND_LABELS,
+        'inventory.doc_approve': _DOC_KIND_LABELS,
+        'inventory.doc_cancel': _DOC_KIND_LABELS,
+        'inventory.movement': {
+            'opening': 'مانده اولیه',
+            'purchase_in': 'ورود خرید',
+            'sales_out': 'خروج فروش',
+            'sales_return_in': 'ورود بابت برگشت از فروش',
+            'purchase_return_out': 'خروج بابت برگشت از خرید',
+            'transfer_in': 'ورود انتقال',
+            'transfer_out': 'خروج انتقال',
+            'adjust_in': 'اصلاح ++',
+            'adjust_out': 'اصلاح --',
+            'receipt_in': 'ورود رسید انبار',
+            'issue_out': 'خروج حوالهٔ انبار',
+        },
+    }
+
+    @classmethod
+    def label_for(cls, action):
+        """برچسبِ خوانا و فارسی برای یک کدِ اکشن، حتی اکشن‌های پویا.
+
+        اگر اکشن اعلام نشده باشد (سطرِ قدیمی، یا تایپو) خودِ کد برمی‌گردد: در
+        فهرستِ تاریخچه «کدِ ناشناس» بهتر از برچسبِ غلط است، چون آدمِ حسابرس
+        همان کد را در جستجو می‌کاهد.
+        """
+        if action in cls._ACTION_LABELS:
+            return cls._ACTION_LABELS[action]
+        prefix, _, variant = str(action).rpartition('.')
+        base = cls.DYNAMIC_ACTIONS.get(prefix)
+        if base is None:
+            return action
+        label = cls.DYNAMIC_VARIANTS.get(prefix, {}).get(variant)
+        return f'{base} — {label or variant}'
+
+    @classmethod
+    def filter_dynamic_codes(cls):
+        """کدهای کاملی که *فقط* با ساختنِ زنده ساخته می‌شوند (پویا).
+
+        برای تست: «فیلتر ادمین باید کل خانواده‌ها را ببیند» یعنی این مجموعه
+        باید دقیقاً همان چیزی باشد که ``filter_choices`` بعد از ایستاها اضافه
+        می‌کند. اگر کسی ``DYNAMIC_VARIANTS`` را نصفه‌کاره عوض کند، تست
+        ``test_filter_choices_is_complete_and_unique`` می‌شکند.
+        """
+        return {f'{prefix}.{variant}'
+                for prefix, variants in cls.DYNAMIC_VARIANTS.items()
+                for variant in variants}
+
+    @classmethod
+    def filter_choices(cls):
+        """``[(کد, برچسب)]`` برای فیلترِ ادمین: ایستاها، بعد پویاها با واریانت.
+
+        این همان فهرستی است که ``list_filter=('action',)`` از ``choices`` فیلد
+        می‌ساخت، به‌علاوهٔ واریانت‌های پویا؛ پس سایدبارِ «نوع عملیات» دیگر
+        خانواده‌های واقعی را قایم نمی‌کند.
+        """
+        out = list(cls.Action.choices)
+        for prefix, base in cls.DYNAMIC_ACTIONS.items():
+            for variant, label in cls.DYNAMIC_VARIANTS.get(prefix, {}).items():
+                out.append((f'{prefix}.{variant}', f'{base} — {label}'))
+        return out
 
     company = models.ForeignKey(
         'companies.Company', verbose_name='شرکت',
@@ -500,8 +639,42 @@ class AuditLog(models.Model):
             models.Index(fields=['company', 'created_at'], name='idx_audit_company_date'),
         ]
 
+    @property
+    def action_label(self):
+        """برچسب فارسی اکشن (با پوشش اکشن‌های پویا) — فقط برای قالب‌ها.
+
+        چرا پراپرتی و نه ``get_action_display`` در قالب: دومی کدهای پویا
+        (``inventory.movement.purchase_in``) را خام نشان می‌دهد و قالب هم نمی‌تواند
+        متد کلاسی ``label_for`` را صدا بزند.
+        """
+        return self.label_for(self.action)
+
+    @property
+    def changes_count(self):
+        """تعداد فیلدهایی که *واقعاً* مقدارشان عوض شده (برای نمایش در قالب).
+
+        چرا این پراپرتی است و نه یک فیلد: ``AuditLog`` عمداً «فقط‌افزودنی» است و
+        فیلد مشتق‌شدنیِ اضافه، یک منبع حقیقتِ دوم می‌سازد که می‌تواند با
+        ``old_data``/``new_data`` واگرا شود. اینجا فقط از همان دو فیلد موجود
+        خوانده می‌شود.
+
+        دو نکتهٔ رفتاری:
+
+        * فیلدهایی که مقدارشان *یکسان* مانده شمرده نمی‌شوند — «۳ تغییر» وقتی
+          فقط یک فیلد فرق کرده، گمراه‌کننده است.
+        * ``old_data`` یا ``new_data`` که dict نباشد (مثلاً None یا لیست) با
+          ``isinstance`` کنار گذاشته می‌شود، تا روی JSON غیرمنتظره خطا ندهد.
+        """
+        old, new = self.old_data, self.new_data
+        if not isinstance(old, dict) or not isinstance(new, dict):
+            return 0
+        return sum(1 for key in set(old) | set(new) if old.get(key) != new.get(key))
+
     def __str__(self):
-        return f'{self.get_action_display()} — {self.model_name} {self.object_id}'
+        # ``get_action_display`` فقط کدهای *اعلام‌شده* را فارسی می‌کند و برای
+        # اکشن‌های پویا (``inventory.movement.purchase_in``) خام برمی‌گرداند؛
+        # ``label_for`` همان را با واریانت هم حل می‌کند.
+        return f'{self.label_for(self.action)} — {self.model_name} {self.object_id}'
 
 
 class Payment(models.Model):

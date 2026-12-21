@@ -3,6 +3,34 @@
 from ..models import AuditLog
 
 
+class UnknownAuditAction(ValueError):
+    """اکشنی که در ``AuditLog.Action``/``DYNAMIC_ACTIONS`` اعلام نشده است.
+
+    «بی‌صدا بنویس» عمداً گزینه نیست: سطرِ تاریخچه‌ای که اکشنِ اعلام‌نشده دارد
+    از فیلترِ ادمین بیرون می‌افتد، یعنی رویداد ثبت شده ولی برای آدمِ حسابرس
+    *نیست*. بهتر است صدا بلند شود و توسعه‌دهنده enum را کامل کند.
+    """
+
+
+def is_declared(action):
+    """آیا ``action`` جزو اکشن‌های اعلام‌شده است؟ (ایستا، یا پیشوندِ پویا)
+
+    برای اکشنِ پویا باید *واریانت* هم باشد: ``inventory.movement.`` خالی
+    (و ``inventory.movement`` بی‌نقطه) رد می‌شود، چون سطرِ تکه‌شده با هیچ ردیفی
+    از فیلترِ ادمین نمی‌خواند — همان «گمنام»ی که این دروازه آمد جلوش را بگیرد.
+    """
+    action = str(action)
+    if action in AuditLog.Action.values:
+        return True
+    prefix, _, variant = action.rpartition('.')
+    return bool(variant) and prefix in AuditLog.DYNAMIC_ACTIONS
+
+
+def client_ip(request):
+    """IPِ عملیات — سطرِ تاریخچهٔ بی‌IP، نصفِ سند است."""
+    return request.META.get('REMOTE_ADDR') if request is not None else None
+
+
 def log_event(company, user, action, obj=None, *, old=None, new=None, ip=None,
               label=None, obj_repr=None):
     """ثبت یک رویداد. ``obj`` می‌تواند هر مدل با FK به شرکت باشد.
@@ -23,7 +51,16 @@ def log_event(company, user, action, obj=None, *, old=None, new=None, ip=None,
     زننده تصمیم می‌گیرد: یا عملیات بی‌لاگ ادامه می‌یابد یا بی‌لاگ نمی‌ماند.
     برای «خروجی‌گیری» تصمیمِ دوم گرفته شده (no audit ⇒ no export)، چون
     فایلِ اکسل یک‌بار دانلود شود دیگر برنمی‌گردد.
+
+    استثنا: اکشنِ اعلام‌نشده *همیشه* خطاست (``UnknownAuditAction``). این
+    تایپو را به سطرِ تاریخچه تبدیل نمی‌کند؛ به خطای برنامه تبدیل می‌کند، چون
+    سطرِ گمنام از فیلترِ ادمین بیرون می‌افتد.
     """
+    if not is_declared(action):
+        raise UnknownAuditAction(
+            f'اکشن {action!r} اعلام نشده است. اول آن را به ``AuditLog.Action`` '
+            f'(ایستا) یا ``AuditLog.DYNAMIC_ACTIONS`` (پویا) اضافه کنید؛ '
+            f'وگرنه سطر در فیلترِ تاریخچهٔ ادمین دیده نمی‌شود.')
     return AuditLog.objects.create(
         company=company,
         user=user if getattr(user, 'is_authenticated', False) else None,
