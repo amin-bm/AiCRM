@@ -1,0 +1,182 @@
+{# ``reports_links`` عمداً از ماژول دیگری لود می‌شود: لینک‌های گزارش باید #}
+{# پرس‌وجوی جاری (از جمله ``?company=`` سوپریوزر) را حمل کنند وگرنه کلیک روی #}
+{# سایدبار بی‌صدا کاربر را به اولین شرکت برمی‌گرداند. #}
+{% load static ui_tags reports_links %}<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>{% block title %}پنل حسابداری{% endblock %} | AiCRM</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%3E%3Cpath%20fill='%230f766e'%20d='M4%2020h16v-2H4v2zM6%2016h3V7H6v9zm5%200h3V4h-3v12zm5%200h3v-6h-3v6z'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css">
+  <link rel="stylesheet" href="{% static 'css/panel.css' %}">
+  <link rel="stylesheet" href="{% static 'css/company-switcher.css' %}">
+  <link rel="stylesheet" href="{% static 'css/jalali.css' %}">
+  {% block extra_head %}{% endblock %}
+</head>
+<body class="pl-body">
+
+  {# ── سایدبار مستقلِ پنل حسابداری ───────────────────────────────────────
+     هیچ آیتمی بدون مجوز خودش رندر نمی‌شود (``can_do``). این «آرایش» است نه
+     نگهبان: ویوهای مقصد همان مجوز را سمت سرور دوباره می‌پرسند، پس اگر کسی
+     دستی URL بزند یا نقش بعداً کم شود، باز هم PermissionDenied می‌گیرد.
+     ساختار دقیقاً هم‌خانوادهٔ ``templates/inventory/base.html`` است تا
+     کاربر بین دو پنل حسِ جابه‌جایی کند، نه ورود به یک سایت دیگر.
+  ────────────────────────────────────────────────────────────────────── -->
+  <aside class="pl-side" id="pl-side">
+    <div class="pl-brand">
+      <span class="pl-brand-logo">{% svg_icon "bar-chart" %}</span>
+      <span class="pl-brand-text">
+        <strong>حسابداری</strong>
+        <span>{{ company.name|default:"شرکتی انتخاب نشده" }}</span>
+      </span>
+      <button type="button" class="pl-side-close" id="pl-side-close" aria-label="بستن منو">{% svg_icon "x" %}</button>
+    </div>
+
+    <nav class="pl-nav" aria-label="ناوبری پنل حسابداری">
+      {% can_do 'voucher.view' as ok_voucher %}
+      {% can_do 'fiscal.view' as ok_fiscal %}
+      {% can_do 'account.view' as ok_account %}
+      {% can_do 'treasury.view' as ok_treasury %}
+      {% can_do 'cheque.view' as ok_cheque %}
+      {% can_do 'party.view' as ok_party %}
+      {% can_do 'report.view' as ok_report %}
+      {% can_do 'stock.value' as ok_stock %}
+      {% can_do 'audit.view' as ok_audit %}
+
+      <span class="pl-nav-label">مرور</span>
+      <a class="pl-link {% if active_page == 'dashboard' %}is-active{% endif %}" href="{% url 'ledger:panel_dashboard' %}">{% svg_icon "home" %}<span>داشبورد حسابداری</span></a>
+
+      {% if ok_voucher or ok_fiscal %}
+        <span class="pl-nav-label">اسناد و دفاتر</span>
+        {% if ok_voucher %}
+          <a class="pl-link {% if active_page == 'vouchers' %}is-active{% endif %}" href="{% url 'ledger:voucher_list' %}">{% svg_icon "file-text" %}<span>اسناد حسابداری</span></a>
+        {% endif %}
+        {% if ok_fiscal %}
+          <a class="pl-link {% if active_page == 'fiscal' %}is-active{% endif %}" href="{% url 'ledger:fiscal_year_list' %}">{% svg_icon "calendar" %}<span>سال مالی</span></a>
+        {% endif %}
+        {% if ok_report %}
+          <a class="pl-link {% if active_page == 'journal' %}is-active{% endif %}" href="{% href 'finreports:journal' fy=fiscal_year.pk %}">{% svg_icon "book" %}<span>دفتر روزنامه</span></a>
+          <a class="pl-link {% if active_page == 'trial_balance' %}is-active{% endif %}" href="{% href 'finreports:trial_balance' fy=fiscal_year.pk %}">{% svg_icon "percent" %}<span>تراز آزمایشی</span></a>
+          <a class="pl-link {% if active_page == 'account_ledger' %}is-active{% endif %}" href="{% href 'finreports:account_ledger' fy=fiscal_year.pk %}">{% svg_icon "briefcase" %}<span>معین حساب</span></a>
+        {% endif %}
+      {% endif %}
+
+      {% if ok_treasury or ok_cheque %}
+        <span class="pl-nav-label">عملیات روزمره</span>
+        {% if ok_treasury %}
+          <a class="pl-link {% if active_page == 'treasury' %}is-active{% endif %}" href="{% url 'ledger:treasury_list' %}">{% svg_icon "wallet" %}<span>دریافت / پرداخت</span></a>
+        {% endif %}
+        {% if ok_cheque %}
+          <a class="pl-link {% if active_page == 'cheques' %}is-active{% endif %}" href="{% url 'ledger:cheque_list' %}">{% svg_icon "credit-card" %}<span>چک‌ها</span></a>
+          <a class="pl-link {% if active_page == 'cheque_maturity' %}is-active{% endif %}" href="{% url 'ledger:cheque_maturity' %}">{% svg_icon "clock" %}<span>سررسید چک‌ها</span></a>
+        {% endif %}
+      {% endif %}
+
+      {% if ok_party or ok_account %}
+        <span class="pl-nav-label">کدینگ و اشخاص</span>
+        {% if ok_party %}
+          <a class="pl-link {% if active_page == 'parties' %}is-active{% endif %}" href="{% url 'ledger:panel_parties' %}">{% svg_icon "users" %}<span>اشخاص</span></a>
+        {% endif %}
+        {% if ok_account %}
+          <a class="pl-link {% if active_page == 'accounts' %}is-active{% endif %}" href="{% url 'ledger:panel_accounts' %}">{% svg_icon "building" %}<span>حساب‌ها (کدینگ)</span></a>
+        {% endif %}
+      {% endif %}
+
+      {% if ok_report %}
+        <span class="pl-nav-label">گزارش‌های مالی</span>
+        <a class="pl-link {% if active_page == 'hub' %}is-active{% endif %}" href="{% href 'finreports:hub' fy=fiscal_year.pk %}">{% svg_icon "search" %}<span>مرکز گزارش‌ها</span></a>
+        <a class="pl-link {% if active_page == 'balance_sheet' %}is-active{% endif %}" href="{% href 'finreports:balance_sheet' fy=fiscal_year.pk %}">{% svg_icon "flag" %}<span>ترازنامه</span></a>
+        <a class="pl-link {% if active_page == 'pnl' %}is-active{% endif %}" href="{% href 'finreports:pnl' fy=fiscal_year.pk %}">{% svg_icon "trending-up" %}<span>سود و زیان</span></a>
+        <a class="pl-link {% if active_page == 'party_ledger' %}is-active{% endif %}" href="{% href 'finreports:party_ledger' fy=fiscal_year.pk %}">{% svg_icon "user" %}<span>معین اشخاص</span></a>
+        <a class="pl-link {% if active_page == 'cash_bank' %}is-active{% endif %}" href="{% href 'finreports:cash_bank' fy=fiscal_year.pk %}">{% svg_icon "wallet" %}<span>گردش صندوق و بانک</span></a>
+        {% if ok_stock %}
+          <a class="pl-link {% if active_page == 'stock_value' %}is-active{% endif %}" href="{% href 'finreports:stock_value' fy=fiscal_year.pk %}">{% svg_icon "box" %}<span>ارزش موجودی انبار</span></a>
+          <a class="pl-link {% if active_page == 'stock_recon' %}is-active{% endif %}" href="{% href 'finreports:stock_recon' fy=fiscal_year.pk %}">{% svg_icon "check-square" %}<span>مغایرت‌گیری انبار</span></a>
+        {% endif %}
+      {% endif %}
+
+      {% if ok_audit %}
+        <span class="pl-nav-label">کنترل</span>
+        <a class="pl-link {% if active_page == 'audit' %}is-active{% endif %}" href="{% url 'ledger:panel_audit' %}">{% svg_icon "clock" %}<span>تاریخچهٔ عملیات</span></a>
+      {% endif %}
+
+      <span class="pl-nav-label">سایر پنل‌ها</span>
+      {% can_warehouse as ok_wh %}
+      {% if ok_wh %}
+        <a class="pl-link" href="{% url 'inventory:dashboard' %}">{% svg_icon "box" %}<span>پنل انبارداری</span></a>
+      {% endif %}
+      <a class="pl-link" href="{% url 'panel:dashboard' %}">{% svg_icon "sparkle" %}<span>پنل مدیریت</span></a>
+      <a class="pl-link" href="{% url 'dashboard' %}">{% svg_icon "zap" %}<span>پنل CRM</span></a>
+    </nav>
+
+    <div class="pl-side-foot">
+      <div class="pl-user">
+        <span class="avatar">{{ user.username|first|upper }}</span>
+        <span>
+          <span class="pl-user-name">{{ user.get_full_name|default:user.username }}</span>
+          <span class="pl-user-role">حسابداری</span>
+        </span>
+      </div>
+      <form method="post" action="{% url 'logout' %}">
+        {% csrf_token %}
+        <button type="submit" class="pl-side-btn danger">{% svg_icon "log-out" %} خروج از حساب</button>
+      </form>
+    </div>
+  </aside>
+
+  <div class="pl-backdrop" id="pl-backdrop" aria-hidden="true"></div>
+
+  <div class="pl-main">
+    <header class="pl-top">
+      <button type="button" class="pl-burger" id="pl-burger" aria-label="باز کردن منو" aria-controls="pl-side" aria-expanded="false">{% svg_icon "menu" %}</button>
+      <div>
+        <h1 class="pl-title">{% block page_title %}پنل حسابداری{% endblock %}</h1>
+        <p class="pl-sub">{% block page_sub %}{% endblock %}</p>
+      </div>
+      <div class="pl-top-actions">{% block page_actions %}{% endblock %}</div>
+    </header>
+
+    <div class="pl-content">
+      {% if messages %}
+        <div class="pl-flash">
+          {% for message in messages %}
+            <div class="pl-flash-item {{ message.tags|default:'info' }}" role="status">{{ message }}</div>
+          {% endfor %}
+        </div>
+      {% endif %}
+
+      {% if not company %}
+        {% block no_company %}
+          <div class="card">
+            <h2 class="card-title">شرکت فعالی انتخاب نشده است</h2>
+            <p class="muted">برای استفاده از حسابداری ابتدا به پنل مدیریت بروید و در یک شرکت عضو شوید.</p>
+          </div>
+        {% endblock %}
+      {% else %}
+        {% block content %}{% endblock %}
+      {% endif %}
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var side = document.getElementById('pl-side');
+      var burger = document.getElementById('pl-burger');
+      var close = document.getElementById('pl-side-close');
+      var backdrop = document.getElementById('pl-backdrop');
+      function toggle(open) {
+        side.classList.toggle('is-open', open);
+        backdrop.classList.toggle('is-show', open);
+        if (burger) burger.setAttribute('aria-expanded', open ? 'true' : 'false');
+      }
+      if (burger) burger.addEventListener('click', function () { toggle(true); });
+      if (close) close.addEventListener('click', function () { toggle(false); });
+      if (backdrop) backdrop.addEventListener('click', function () { toggle(false); });
+    })();
+  </script>
+  {% block extra_js %}{% endblock %}
+</body>
+</html>

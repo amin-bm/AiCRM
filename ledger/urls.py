@@ -4,6 +4,7 @@ from django.urls import path
 
 from . import views
 from . import views_cheques
+from . import views_panel
 from . import views_treasury
 
 app_name = 'ledger'
@@ -38,4 +39,12 @@ urlpatterns = [
     path('cheques/<int:pk>/settle/', views_cheques.cheque_settle, name='cheque_settle'),
     path('cheques/<int:pk>/bounce/', views_cheques.cheque_bounce, name='cheque_bounce'),
     path('cheques/<int:pk>/cancel/', views_cheques.cheque_cancel, name='cheque_cancel'),
+
+    # --- پنل مستقل حسابداری ---
+    # این‌ها صفحه‌های «خواندنی» مستقل‌اند (از ``/panel/accounting/`` می‌آیند)
+    # و عمداً با مسیرهای عملیاتیِ بالا قاطی نشده‌اند.
+    path('panel/', views_panel.panel_dashboard, name='panel_dashboard'),
+    path('panel/accounts/', views_panel.panel_accounts, name='panel_accounts'),
+    path('panel/parties/', views_panel.panel_parties, name='panel_parties'),
+    path('panel/audit/', views_panel.panel_audit, name='panel_audit'),
 ]

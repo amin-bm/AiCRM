@@ -1,0 +1,124 @@
+{% extends 'ledger/base.html' %}
+{% load ui_tags %}
+{% block title %}کدینگ حساب‌ها — {{ company.name }}{% endblock %}
+{% block page_title %}کدینگ حساب‌ها{% endblock %}
+{% block page_sub %}شرکت: {{ company.name }} — درخت سرفصل‌ها با جستجو و فیلتر نوع/وضعیت (فقط نمایش){% endblock %}
+
+{% block content %}
+<style>
+  .ac-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+  .ac-toolbar select,.ac-toolbar input[type=text]{padding:6px 8px;border:1px solid #d8dce3;border-radius:8px;font:inherit}
+  .ac-toolbar input[type=text]{min-width:230px}
+  .ac-check{display:flex;align-items:center;gap:5px;font-size:13px;color:#5b6472}
+  .ac-table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e6e8ee;border-radius:10px;overflow:hidden}
+  .ac-table th,.ac-table td{padding:8px 10px;border-bottom:1px solid #eef0f4;text-align:right;font-size:14px;vertical-align:middle}
+  .ac-table th{background:#f6f7fa;color:#5b6472;font-weight:600;white-space:nowrap}
+  .ac-table tr:last-child td{border-bottom:none}
+  .ac-table tr.is-group td{background:#fbfcfe}
+  .ac-table tr.is-off td{opacity:.62}
+  .ac-code{font-variant-numeric:tabular-nums;direction:ltr;text-align:left;display:inline-block;font-weight:600}
+  .ac-name{padding-right:14px}
+  .ac-badge{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;white-space:nowrap}
+  .ac-b-asset{background:#eaf1fd;color:#1c4c96}
+  .ac-b-liability{background:#fff3d6;color:#8a6d1a}
+  .ac-b-equity{background:#f1ecfd;color:#5a3fa8}
+  .ac-b-income{background:#dff5e3;color:#1d7a35}
+  .ac-b-expense{background:#ffe9d6;color:#9a5b1d}
+  .ac-b-neutral{background:#eef0f4;color:#5b6472}
+  .ac-b-off{background:#fdecec;color:#96201f}
+  .num{text-align:left;direction:ltr;font-variant-numeric:tabular-nums}
+  .ac-summary{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+  .ac-summary a{background:#fff;border:1px solid #e6e8ee;border-radius:10px;padding:9px 14px;min-width:118px;text-decoration:none}
+  .ac-summary a:hover{border-color:#c9d2e3}
+  .ac-summary a.is-on{border-color:#4f46e5;background:#f6f5ff}
+  .ac-summary b{display:block;font-size:12px;color:#8a90a0;font-weight:600;margin-bottom:2px}
+  .ac-summary span{font-size:16px;font-weight:700}
+  .ac-empty{background:#fff;border:1px solid #e6e8ee;border-radius:10px;padding:26px;text-align:center;color:#8a90a0}
+  .ac-pages{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:14px}
+  .ac-pages a,.ac-pages span{padding:5px 11px;border:1px solid #d8dce3;border-radius:8px;font-size:13px;text-decoration:none;color:#3d4450}
+  .ac-pages .is-current{background:#4f46e5;border-color:#4f46e5;color:#fff;font-weight:700}
+  .ac-pages .is-off{opacity:.5;pointer-events:none}
+  .ac-pages .ac-gap{border:none;padding:0 2px;color:#8a90a0}
+</style>
+
+<div class="ac-summary">
+  <a href="{% url 'ledger:panel_accounts' %}" class="{% if not type %}is-on{% endif %}">
+    <b>همهٔ انواع</b><span class="num">{{ total }}</span>
+  </a>
+  {% for row in summary %}
+    <a href="?type={{ row.type }}{% if q %}&q={{ q }}{% endif %}" class="{% if type == row.type %}is-on{% endif %}">
+      <b>{{ row.label }}</b>
+      <span class="num">{{ row.n }}</span>
+    </a>
+  {% endfor %}
+</div>
+
+<form method="get" class="ac-toolbar">
+  <input type="text" name="q" value="{{ q }}" placeholder="جستجو در کد یا نام حساب…">
+  <select name="type">
+    <option value="">همهٔ انواع</option>
+    {% for value,label in type_choices %}
+      <option value="{{ value }}" {% if type == value %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <select name="state">
+    <option value="">همهٔ وضعیت‌ها</option>
+    <option value="active" {% if state == 'active' %}selected{% endif %}>فقط فعال</option>
+    <option value="inactive" {% if state == 'inactive' %}selected{% endif %}>فقط غیرفعال</option>
+  </select>
+  <label class="ac-check"><input type="checkbox" name="postable" value="1" {% if postable %}checked{% endif %}>فقط قابل ثبت</label>
+  <button class="btn" type="submit">فیلتر</button>
+  <a class="btn btn-ghost" href="{% url 'ledger:panel_accounts' %}">پاک کردن</a>
+</form>
+
+{% if page_obj.object_list %}
+  <table class="ac-table">
+    <thead><tr>
+      <th>کد</th><th>نام حساب</th><th>نوع</th><th>ماهیت</th>
+      <th>والد</th><th>وضعیت</th><th style="text-align:left">سطر سند</th>
+    </tr></thead>
+    <tbody>
+    {% for a in page_obj %}
+      <tr class="{% if not a.is_postable %}is-group{% endif %}{% if not a.is_active %} is-off{% endif %}">
+        <td><span class="ac-code">{{ a.code }}</span></td>
+        <td class="ac-name">
+          {{ a.name }}
+          {% if a.is_postable and a.party_linkable %}<span class="ac-badge ac-b-neutral">تفضیلیِ شخص</span>{% endif %}
+        </td>
+        <td><span class="ac-badge ac-b-{{ a.type }}">{{ a.get_type_display }}</span></td>
+        <td>{{ a.get_nature_display }}</td>
+        <td>{% if a.parent %}{{ a.parent.name }} <span class="num">({{ a.parent.code }})</span>{% else %}<span class="muted">— ریشهٔ درخت</span>{% endif %}</td>
+        <td>
+          {% if not a.is_active %}<span class="ac-badge ac-b-off">غیرفعال</span>
+          {% elif not a.is_postable %}<span class="ac-badge ac-b-neutral">گروه</span>
+          {% else %}<span class="ac-badge ac-b-income">فعال</span>{% endif %}
+        </td>
+        <td class="num">{{ a.lines }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  {% if page_obj.paginator.num_pages > 1 %}
+    <nav class="ac-pages" aria-label="صفحه‌بندی کدینگ">
+      {% if page_obj.has_previous %}
+        <a href="?page={{ page_obj.previous_page_number }}{% if q %}&q={{ q }}{% endif %}{% if type %}&type={{ type }}{% endif %}{% if state %}&state={{ state }}{% endif %}{% if postable %}&postable=1{% endif %}">→ قبلی</a>
+      {% else %}<span class="is-off">→ قبلی</span>{% endif %}
+
+      <span>صفحهٔ {{ page_obj.number }} از {{ page_obj.paginator.num_pages }}</span>
+
+      {% if page_obj.has_next %}
+        <a href="?page={{ page_obj.next_page_number }}{% if q %}&q={{ q }}{% endif %}{% if type %}&type={{ type }}{% endif %}{% if state %}&state={{ state }}{% endif %}{% if postable %}&postable=1{% endif %}">بعدی ←</a>
+      {% else %}<span class="is-off">بعدی ←</span>{% endif %}
+    </nav>
+  {% endif %}
+{% else %}
+  <div class="ac-empty">
+    {% if q or type or state or postable %}
+      هیچ حسابی با این فیلترها پیدا نشد.
+    {% else %}
+      این شرکت هنوز حسابی در کدینگ ندارد.
+    {% endif %}
+  </div>
+{% endif %}
+{% endblock %}

@@ -54,6 +54,12 @@
 
       <span class="pl-nav-label">بخش‌های فروشنده</span>
 
+      {% can_ledger_panel as ok_accounting %}
+      {% if ok_accounting %}
+        <a class="pl-link" href="{% url 'ledger:panel_dashboard' %}">
+          {% svg_icon "book" %}<span>پنل حسابداری</span>
+        </a>
+      {% endif %}
       <a class="pl-link" href="{% url 'dashboard' %}">{% svg_icon "zap" %}<span>پنل فروشنده</span></a>
       <a class="pl-link" href="{% url 'contacts:list' %}">{% svg_icon "user" %}<span>مشتریان</span></a>
       <a class="pl-link" href="{% url 'companies:list' %}">{% svg_icon "building" %}<span>شرکت‌ها</span></a>

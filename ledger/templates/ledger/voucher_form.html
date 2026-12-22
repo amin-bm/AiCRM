@@ -1,5 +1,6 @@
-{% extends 'base.html' %}
+{% extends 'ledger/base.html' %}
 {% block title %}{% if is_edit %}ویرایش سند{% else %}سند جدید{% endif %} — AiCRM{% endblock %}
+{% block page_title %}{% if is_edit %}ویرایش سند{% else %}سند جدید{% endif %}{% endblock %}
 {% block content %}
 <style>
   .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:14px}

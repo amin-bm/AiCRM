@@ -119,6 +119,12 @@ ICONS = {
     'briefcase': '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
     'menu': '<path d="M3 6h18M3 12h18M3 18h18"/>',
     'box': '<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/>',
+    'file-text': '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M9 13h6M9 17h6"/>',
+    'credit-card': '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>',
+    'book': '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
+    'bar-chart': '<path d="M12 20V10M18 20V4M6 20v-4"/>',
+    'percent': '<path d="M19 5L5 19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/>',
+    'wallet': '<path d="M20 12V8H6a2 2 0 0 1 0-4h12v4"/><path d="M4 6v12a2 2 0 0 0 2 2h14v-4"/><path d="M18 12a2 2 0 0 0 0 4h4v-4z"/>',
 }
 
 
@@ -155,6 +161,28 @@ def can_warehouse(context):
     if staff_row(user, company) is None:
         return False
     return user_can(user, company, 'doc.view')
+
+
+@register.simple_tag(takes_context=True)
+def can_ledger_panel(context):
+    """آیا کاربر «پنل مستقل حسابداری» این شرکت را می‌بیند؟
+
+    همان دروازه‌ای که ویوهای حسابداری استفاده می‌کنند
+    (``ledger.permissions.has_accounting_access``) تا منو و مقصد هرگز واگرا
+    نشوند: اگر ورودی منو دیده شود، خودِ صفحه هم ۴۰۳ نمی‌دهد و برعکس.
+    فقط برای UI است؛ ویو دوباره سمت سرور چک می‌کند.
+    """
+    request = context.get('request')
+    user = getattr(request, 'user', None)
+    if user is None or not getattr(user, 'is_authenticated', False):
+        return False
+    if user.is_superuser:
+        return True
+    company = getattr(request, 'active_company', None)
+    if company is None:
+        return False
+    from ledger.permissions import has_accounting_access
+    return has_accounting_access(user, company)
 
 
 @register.simple_tag(takes_context=True)

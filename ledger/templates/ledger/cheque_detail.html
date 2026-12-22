@@ -1,6 +1,7 @@
-{% extends 'base.html' %}
+{% extends 'ledger/base.html' %}
 {% load ui_tags %}
 {% block title %}چک #{{ cheque.number }} — AiCRM{% endblock %}
+{% block page_title %}چک #{{ cheque.number }}{% endblock %}
 {% block content %}
 <style>
   .tr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:16px}

@@ -1,0 +1,105 @@
+{% extends 'ledger/base.html' %}
+{% load ui_tags %}
+{% block title %}تاریخچهٔ عملیات — {{ company.name }}{% endblock %}
+{% block page_title %}تاریخچهٔ عملیات{% endblock %}
+{% block page_sub %}شرکت: {{ company.name }} — رویدادهای فقط‌افزودنیِ همین شرکت، جدیدترین اول (فقط نمایش){% endblock %}
+
+{% block content %}
+<style>
+  .au-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+  .au-toolbar select,.au-toolbar input{padding:6px 8px;border:1px solid #d8dce3;border-radius:8px;font:inherit}
+  .au-toolbar input[type=text]{min-width:220px}
+  .au-table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e6e8ee;border-radius:10px;overflow:hidden}
+  .au-table th,.au-table td{padding:8px 10px;border-bottom:1px solid #eef0f4;text-align:right;font-size:13.5px;vertical-align:top}
+  .au-table th{background:#f6f7fa;color:#5b6472;font-weight:600;white-space:nowrap}
+  .au-table tr:last-child td{border-bottom:none}
+  .au-when{white-space:nowrap;direction:ltr;text-align:left;font-variant-numeric:tabular-nums;color:#5b6472}
+  .au-badge{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;white-space:nowrap;background:#eef0f4;color:#5b6472}
+  .au-badge.create{background:#dff5e3;color:#1d7a35}
+  .au-badge.update{background:#fff3d6;color:#8a6d1a}
+  .au-badge.delete{background:#fdecec;color:#96201f}
+  .au-badge.login{background:#eaf1fd;color:#1c4c96}
+  .au-badge.logout{background:#f1ecfd;color:#5a3fa8}
+  .au-obj{direction:ltr;text-align:left;display:inline-block;max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .au-meta{color:#8a90a0;font-size:12px;direction:ltr;display:inline-block}
+  .au-empty{background:#fff;border:1px solid #e6e8ee;border-radius:10px;padding:26px;text-align:center;color:#8a90a0}
+  .au-pages{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:14px}
+  .au-pages a,.au-pages span{padding:5px 11px;border:1px solid #d8dce3;border-radius:8px;font-size:13px;text-decoration:none;color:#3d4450}
+  .au-pages .is-off{opacity:.5;pointer-events:none}
+  .au-note{background:#fff;border:1px solid #e6e8ee;border-right:3px solid #4f46e5;border-radius:10px;padding:9px 12px;margin-bottom:14px;font-size:13px;color:#5b6472}
+</style>
+
+<div class="au-note">
+  این تاریخچه <strong>فقط‌افزودنی</strong> است؛ رکوردهایش ویرایش و حذف نمی‌شوند.
+  رویدادهای سراسری (ورود/خروج) که به شرکتی گره نخورده‌اند اینجا نمی‌آیند.
+</div>
+
+<form method="get" class="au-toolbar">
+  <input type="text" name="q" value="{{ q }}" placeholder="جستجو در شرح، مدل یا نام کاربر…">
+  <select name="action">
+    <option value="">همهٔ رویدادها</option>
+    {% for value,label in action_choices %}
+      <option value="{{ value }}" {% if action == value %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <label class="pt-check">از <input type="date" name="from" value="{{ action_from }}"></label>
+  <label class="pt-check">تا <input type="date" name="to" value="{{ action_to }}"></label>
+  <button class="btn" type="submit">فیلتر</button>
+  <a class="btn btn-ghost" href="{% url 'ledger:panel_audit' %}">پاک کردن</a>
+</form>
+
+{% if page_obj.object_list %}
+  <table class="au-table">
+    <thead><tr>
+      <th>زمان</th><th>رویداد</th><th>کاربر</th><th>شیء</th><th>شرح</th><th>جزئیات</th>
+    </tr></thead>
+    <tbody>
+    {% for log in page_obj %}
+      <tr>
+        <td class="au-when">{{ log.created_at|date:"Y-m-d H:i" }}</td>
+        <td><span class="au-badge {{ log.action|cut:'.' }}{{ log.action }}">{{ log.action_label }}</span></td>
+        <td>
+          {% if log.user %}{{ log.user.get_full_name|default:log.user.username }}
+          {% else %}<span class="muted">سامانه</span>{% endif %}
+        </td>
+        <td>
+          <span class="au-obj" title="{{ log.model_name }}">{{ log.model_name }}</span>
+          <span class="au-meta">#{{ log.object_id }}</span>
+        </td>
+        <td>{{ log.object_repr|default:'—' }}</td>
+        <td>
+          {# فیلد ``changes`` روی ``AuditLog`` وجود ندارد؛ مقادیر در ``old_data``/
+             ``new_data`` (JSONField) نشسته‌اند و شمارش فیلدهای تغییر‌یافته در
+             پراپرتی ``changes_count`` مدل حساب می‌شود، نه در قالب. #}
+          {% if log.changes_count %}
+            <span class="au-meta" title="تعداد فیلدهای تغییر‌یافته">{{ log.changes_count }} تغییر</span>
+          {% elif log.old_data or log.new_data %}
+            <span class="au-meta">بدون تغییر فیلد</span>
+          {% else %}<span class="muted">—</span>{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  {% if page_obj.paginator.num_pages > 1 %}
+    <nav class="au-pages" aria-label="صفحه‌بندی تاریخچه">
+      {% if page_obj.has_previous %}
+        <a href="?page={{ page_obj.previous_page_number }}{% if q %}&q={{ q }}{% endif %}{% if action %}&action={{ action }}{% endif %}{% if action_from %}&from={{ action_from }}{% endif %}{% if action_to %}&to={{ action_to }}{% endif %}">→ قبلی</a>
+      {% else %}<span class="is-off">→ قبلی</span>{% endif %}
+      <span>صفحهٔ {{ page_obj.number }} از {{ page_obj.paginator.num_pages }}</span>
+      {% if page_obj.has_next %}
+        <a href="?page={{ page_obj.next_page_number }}{% if q %}&q={{ q }}{% endif %}{% if action %}&action={{ action }}{% endif %}{% if action_from %}&from={{ action_from }}{% endif %}{% if action_to %}&to={{ action_to }}{% endif %}">بعدی ←</a>
+      {% else %}<span class="is-off">بعدی ←</span>{% endif %}
+    </nav>
+  {% endif %}
+{% else %}
+  <div class="au-empty">
+    {% if q or action or action_from or action_to %}
+      هیچ رویدادی با این فیلترها پیدا نشد.
+    {% else %}
+      هنوز رویدادی برای این شرکت ثبت نشده است.
+    {% endif %}
+  </div>
+{% endif %}
+{% endblock %}

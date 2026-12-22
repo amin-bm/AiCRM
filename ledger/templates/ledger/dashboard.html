@@ -1,0 +1,110 @@
+{% extends 'ledger/base.html' %}
+{% load ui_tags %}
+{% block title %}داشبورد حسابداری — {{ company.name }}{% endblock %}
+{% block page_title %}داشبورد حسابداری{% endblock %}
+{% block page_sub %}شرکت: {{ company.name }} — نمای کلی دفاتر، نقد و سررسیدها{% endblock %}
+{% block content %}
+<style>
+  .pd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin-bottom:18px}
+  .pd-card{background:#fff;border:1px solid #e6e8ee;border-radius:12px;padding:14px 16px;display:block}
+  a.pd-card:hover{border-color:#c9cfd9}
+  .pd-card b{display:block;font-size:13px;color:#8a90a0;font-weight:600;margin-bottom:6px}
+  .pd-card .v{font-size:22px;font-weight:700;color:#1f2430;font-variant-numeric:tabular-nums}
+  .pd-card .h{font-size:12px;color:#9aa0ae;margin-top:4px}
+  .pd-sec{background:#fff;border:1px solid #e6e8ee;border-radius:12px;padding:14px 16px;margin-bottom:16px}
+  .pd-sec h2{font-size:15px;font-weight:700;margin-bottom:10px}
+  .pd-table{width:100%;border-collapse:collapse}
+  .pd-table th,.pd-table td{padding:7px 8px;border-bottom:1px solid #eef0f4;text-align:right;font-size:13.5px}
+  .pd-table th{background:#f6f7fa;color:#5b6472;font-weight:600}
+  .pd-table tr:last-child td{border-bottom:none}
+  .pd-badge{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px}
+  .pd-draft{background:#fff3d6;color:#8a6d1a}
+  .pd-final{background:#dff5e3;color:#1d7a35}
+  .pd-receive{background:#dff5e3;color:#1d7a35}
+  .pd-pay{background:#eaf1fd;color:#1c4c96}
+  .num{text-align:left;direction:ltr;font-variant-numeric:tabular-nums}
+  .muted{color:#8a90a0;font-size:12.5px}
+  .pd-links{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+  .pd-links a{background:#fff;border:1px solid #e6e8ee;border-radius:99px;padding:6px 14px;font-size:13.5px;color:#3b4252}
+  .pd-links a:hover{border-color:#b9c0cc}
+</style>
+
+<div class="pd-grid">
+  {% if cash_balance == None %}
+    <div class="pd-card"><b>مانده نقد (صندوق و بانک)</b><span class="v muted">تعریف‌نشده</span><span class="h">حساب نقدی برای این شرکت در چارت نیست</span></div>
+  {% else %}
+    <div class="pd-card"><b>مانده نقد (صندوق و بانک)</b><span class="v num">{{ cash_balance }} ریال</span><span class="h">جمع اسناد نهایی</span></div>
+  {% endif %}
+
+  {% if can_vouchers %}<a class="pd-card" href="{% url 'ledger:voucher_list' %}"><b>سناد نهایی</b><span class="v">{% fa stat_final_vouchers %}</span><span class="h">سند صادر‌وکنترل‌شده</span></a>{% endif %}
+  {% if can_vouchers %}<a class="pd-card" href="{% url 'ledger:voucher_list' %}?status=draft"><b>سناد پیش‌نویس</b><span class="v">{% fa stat_draft_vouchers %}</span><span class="h">هنوز نهایی نشده</span></a>{% endif %}
+  <a class="pd-card" href="{% url 'ledger:panel_parties' %}"><b>اشخاص فعال</b><span class="v">{% fa stat_parties %}</span><span class="h">طرف‌حساب‌های ثبت‌شده</span></a>
+  <a class="pd-card" href="{% url 'ledger:panel_accounts' %}?postable=1&amp;state=active"><b>حساب قابل‌ثبت فعال</b><span class="v">{% fa stat_accounts %}</span><span class="h">کدینگ قابل استفاده در سند</span></a>
+
+  {% if can_cheques %}
+    <a class="pd-card" href="{% url 'ledger:cheque_list' %}?direction=receive&amp;status=pending"><b>چک دریافتی در جریان</b><span class="v num">{% if cheques_receive %}{{ cheques_receive.total }} ریال{% else %}۰ ریال{% endif %}</span><span class="h">{% if cheques_receive %}{% fa cheques_receive.n %} چک{% else %}بدون چک باز{% endif %}</span></a>
+    <a class="pd-card" href="{% url 'ledger:cheque_list' %}?direction=pay&amp;status=pending"><b>چک پرداختی در جریان</b><span class="v num">{% if cheques_pay %}{{ cheques_pay.total }} ریال{% else %}۰ ریال{% endif %}</span><span class="h">{% if cheques_pay %}{% fa cheques_pay.n %} چک{% else %}بدون چک باز{% endif %}</span></a>
+    <a class="pd-card" href="{% url 'ledger:cheque_maturity' %}"><b>سررسید گذشته</b><span class="v">{% fa overdue_cheques %}</span><span class="h">چک معوق — نیازمند پیگیری</span></a>
+  {% endif %}
+</div>
+
+<div class="pd-links">
+  {% if fiscal_year %}
+    <span class="muted">سال مالی فعال: {{ fiscal_year.name }} — {% jalali_short fiscal_year.date_from %} تا {% jalali_short fiscal_year.date_to %}</span>
+  {% else %}
+    <span class="muted">سال مالی فعالی ثبت نشده است. تا تعیین سال مالی، امکان ثبت سند وجود ندارد.</span>
+    {% if can_fiscal %}<a href="{% url 'ledger:fiscal_year_list' %}">تنظیم سال مالی ←</a>{% endif %}
+  {% endif %}
+  {% if can_vouchers %}<a href="{% url 'ledger:voucher_create' %}">＋ سند جدید</a>{% endif %}
+  {% if can_report %}<a href="{% url 'finreports:journal' %}">دفتر روزنامه</a><a href="{% url 'finreports:trial_balance' %}">تراز آزمایشی</a><a href="{% url 'finreports:hub' %}">مرکز گزارش‌ها</a>{% endif %}
+  {% if can_treasury %}<a href="{% url 'ledger:treasury_list' %}">دریافت / پرداخت</a>{% endif %}
+  {% if can_cheques %}<a href="{% url 'ledger:cheque_list' %}">چک‌ها</a>{% endif %}
+  <a href="{% url 'ledger:panel_audit' %}">تاریخچهٔ عملیات</a>
+</div>
+
+<div class="pd-sec">
+  <h2>آخرین اسناد</h2>
+  {% if recent_vouchers %}
+    <table class="pd-table">
+      <thead><tr><th>شماره</th><th>تاریخ</th><th>شرح</th><th>جمع بدهکار</th><th>وضعیت</th></tr></thead>
+      <tbody>
+      {% for v in recent_vouchers %}
+        <tr>
+          <td class="num">{{ v.voucher_no|default:"—" }}</td>
+          <td class="num">{% jalali_short v.date %}</td>
+          <td>{{ v.description|truncatechars:60|default:"—" }}</td>
+          <td class="num">{{ v.total_debit }}</td>
+          <td>{% if v.status == 'draft' %}<span class="pd-badge pd-draft">پیش‌نویس</span>{% else %}<span class="pd-badge pd-final">نهایی</span>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">هنوز سندی ثبت نشده است.</p>
+  {% endif %}
+</div>
+
+{% if can_cheques %}
+<div class="pd-sec">
+  <h2>سررسیدهای نزدیک (چک‌های در جریان)</h2>
+  {% if upcoming_cheques %}
+    <table class="pd-table">
+      <thead><tr><th>شخص</th><th>جهت</th><th>شمارهٔ چک</th><th>مبلغ</th><th>سررسید</th></tr></thead>
+      <tbody>
+      {% for c in upcoming_cheques %}
+        <tr>
+          <td>{{ c.party.name }}</td>
+          <td>{% if c.direction == 'receive' %}<span class="pd-badge pd-receive">دریافتی</span>{% else %}<span class="pd-badge pd-pay">پرداختی</span>{% endif %}</td>
+          <td class="num">{{ c.cheque_no }}</td>
+          <td class="num">{{ c.amount }}</td>
+          <td class="num">{% jalali_short c.due_date %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">چک بازِ در جریانی وجود ندارد.</p>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}
