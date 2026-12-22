@@ -45,7 +45,27 @@ PAGE_SIZE = 50
 
 
 def _resolve_company(request, user):
-    """سوپریوزر با ?company= شرکت دلخواه می‌گیرد؛ بقیه عضو فعال‌شان."""
+    """شرکت فعالِ کاربر در ماژول حسابداری.
+
+    سه قاعده، به همین ترتیب:
+
+    ۱. **سوپریوزر**: ``?company=`` (یا فیلد ``company`` در POST) شرکت دلخواه
+       را می‌دهد؛ عددِ خراب نادیده گرفته می‌شود و پیش‌فرض اولین شرکت است.
+       سوییچرِ شرکت برای سوپرکاربر رندر نمی‌شود (میدل‌ور برایش شرکت فعال
+       نمی‌گذارد و ``switch_company`` هم ۴۰۴ می‌دهد)، پس ``?company=`` تنها
+       راهِ اوست و سشنِ شرکت روی او اثری ندارد.
+    ۲. **کاربر عادی**: همان «شرکت فعالِ» سوییچرِ پلتفرم -- که
+       ``ActiveCompanyMiddleware`` روی ``request.active_company`` می‌گذارد --
+       *به شرطیکه عضویت فعالش باشد*.
+    ۳. اگر شرکت فعالی تعیین نشده بود یا عضویتش را نداشت: اولین عضویت فعال (رفتار
+       همیشگیِ ماژول؛ عملاً فقط وقتی می‌آید که میدل‌ور اجرا نشده باشد).
+
+    چرا قاعدهٔ ۲؟ چون پیش از این حسابداری سوییچر را نمی‌دید و همیشه «اولین
+    عضویت بر اساس pk» را برمی‌گرداند؛ یعنی کاربری که در پنل CRM از شرکت «الف»
+    به «ب» سوییچ می‌کرد، در پنل حسابداری *دفاتر «الف»* را می‌دید -- بی هیچ
+    خطایی. عددِ اشتباه از شرکتِ دیگر از خطا خطرناک‌تر است؛ برای همین این قاعده
+    سمت سرور قفل شده و با تست پوشیده شده (``ledger/tests_company_scope.py``).
+    """
     if user.is_superuser:
         cid = request.GET.get('company') or request.POST.get('company')
         if cid:
@@ -56,6 +76,12 @@ def _resolve_company(request, user):
             except (TypeError, ValueError):
                 pass
         return Company.objects.order_by('pk').first()
+
+    active = getattr(request, 'active_company', None)
+    if active is not None and CompanyMember.objects.filter(
+            user=user, company=active, status='active').exists():
+        return active
+
     m = (CompanyMember.objects.filter(user=user, status='active')
          .select_related('company').order_by('pk').first())
     return m.company if m else None
