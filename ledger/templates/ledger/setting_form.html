@@ -1,0 +1,89 @@
+{% extends 'ledger/base.html' %}
+{% block title %}تنظیمات حسابداری — {{ company.name }} — AiCRM{% endblock %}
+{% block page_title %}تنظیمات حسابداری{% endblock %}
+{% block content %}
+<style>
+  .st-card{max-width:720px;background:#fff;border:1px solid #e6e8ee;border-radius:12px;padding:20px}
+  .st-card h2{font-size:14px;font-weight:700;color:#22262f;margin:0 0 14px;padding-bottom:8px;border-bottom:1px solid #eef0f4}
+  .st-card h2+ h2{margin-top:22px}
+  .st-sec{margin-top:24px}
+  .st-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media (max-width:680px){.st-grid{grid-template-columns:1fr}}
+  .st-field{display:flex;flex-direction:column;gap:6px}
+  .st-field label{font-size:13px;font-weight:600;color:#3c4351}
+  .st-field select,.st-field input{padding:8px 10px;border:1px solid #d8dce3;border-radius:8px;font:inherit;background:#fff}
+  .st-field select:disabled,.st-field input:disabled{background:#f5f6f8;color:#6b7280}
+  .st-hint{font-size:12px;color:#8a90a0}
+  .st-err{max-width:720px;background:#fdecec;border:1px solid #f3b4b4;color:#8a1c1c;border-radius:12px;padding:12px 14px;font-size:13px;margin-bottom:14px}
+  .st-err ul{margin:8px 0 0;padding-inline-start:20px}
+  .st-note{max-width:720px;background:#f4f6fb;border:1px solid #dfe4f0;color:#3a4257;border-radius:12px;padding:10px 14px;font-size:13px;margin-bottom:14px}
+  .st-actions{display:flex;gap:10px;align-items:center;margin-top:22px;padding-top:16px;border-top:1px solid #eef0f4}
+  .st-btn{background:#2f5bea;color:#fff;border:0;border-radius:8px;padding:9px 18px;font:inherit;font-weight:600;cursor:pointer}
+  .st-btn:disabled{background:#c3c9d6;cursor:not-allowed}
+  .st-cancel{color:#3c4351;text-decoration:none;font-size:13px}
+</style>
+
+<div class="page-head">
+  <h1>تنظیمات حسابداری شرکت</h1>
+  <p class="muted">
+    شرکت: {{ company.name }}{% if fiscal_year %} — سال مالی فعال: {{ fiscal_year.name }}{% endif %}
+  </p>
+</div>
+
+{% if error_items %}
+  <div class="st-err">
+    <strong>تنظیمات ذخیره نشد.</strong>
+    خطاها پیش از نخستین نوشتن جمع شده‌اند، پس هیچ مقدارِ دیگری هم تغییر نکرده است:
+    <ul>
+      {% for e in error_items %}<li><strong>{{ e.label }}</strong>: {{ e.messages|join:' / ' }}</li>{% endfor %}
+    </ul>
+  </div>
+{% endif %}
+
+{% if not can_edit %}
+  <div class="st-note">شما فقط اجازهٔ دیدن تنظیمات را دارید؛ فرم برای شما غیرفعال است.</div>
+{% endif %}
+
+<form method="post" action="{% url 'ledger:panel_settings_save' %}" class="st-card">
+  {% csrf_token %}
+  {% if request.GET.company %}<input type="hidden" name="company" value="{{ request.GET.company }}">{% endif %}
+
+  <h2>واحد پول</h2>
+  <div class="st-grid">
+    <div class="st-field">
+      <label for="currency_unit">واحد پول شرکت</label>
+      <input type="text" id="currency_unit" name="currency_unit" maxlength="20" value="{{ currency_unit }}"
+             {% if not can_edit %}disabled{% endif %}>
+      <span class="st-hint">در سند و گزارش‌ها همین واحد نشان داده می‌شود (حداکثر ۲۰ کاراکتر).</span>
+    </div>
+  </div>
+
+  <div class="st-sec">
+    <h2>حساب‌های پیش‌فرض</h2>
+    <div class="st-grid">
+      {% for row in fields %}
+      <div class="st-field">
+        <label for="id_{{ row.field }}">{{ row.label }}</label>
+        <select id="id_{{ row.field }}" name="{{ row.field }}" {% if not can_edit %}disabled{% endif %}>
+          <option value="">— تعیین‌نشده —</option>
+          {% for a in accounts %}
+          <option value="{{ a.pk }}"{% if a.pk|stringformat:'s' == row.selected %} selected{% endif %}>{{ a.code }} — {{ a.name }}</option>
+          {% endfor %}
+        </select>
+        <span class="st-hint">
+          {% if row.account %}اکنون: {{ row.account.code }} — {{ row.account.name }}{% else %}تنظیم نشده — خالی بگذارید تا همین‌طور بماند.{% endif %}
+        </span>
+      </div>
+      {% endfor %}
+    </div>
+    <span class="st-hint" style="display:block;margin-top:10px">
+      فقط حساب‌های <em>قابل‌ثبت</em> و <em>فعالِ همین شرکت</em> در لیست می‌آیند؛ حساب‌های گروه یا شرکت دیگر عمداً نمایش داده نمی‌شوند.
+    </span>
+  </div>
+
+  <div class="st-actions">
+    <button type="submit" class="st-btn" {% if not can_edit %}disabled{% endif %}>ذخیرهٔ تنظیمات</button>
+    <a class="st-cancel" href="{% url 'ledger:panel_settings' %}">بازگشت</a>
+  </div>
+</form>
+{% endblock %}

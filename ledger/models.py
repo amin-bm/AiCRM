@@ -529,6 +529,7 @@ class AuditLog(models.Model):
 
         # --- مجوز و خروجی‌گیری ---
         PERMISSION_CHANGE = 'permission_change', 'تغییر مجوز'
+        SETTING_UPDATE = 'setting.update', 'تغییر تنظیمات حسابداری'
         EXPORT = 'export', 'خروجی‌گیری'
 
     #: برچسب‌های یک‌بار-ساخته‌شده برای ``label_for`` (به‌جای ساختن در هر فراخوانی).

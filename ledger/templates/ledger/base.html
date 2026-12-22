@@ -45,6 +45,7 @@
       {% can_do 'report.view' as ok_report %}
       {% can_do 'stock.value' as ok_stock %}
       {% can_do 'audit.view' as ok_audit %}
+      {% can_do 'setting.view' as ok_setting %}
 
       <span class="pl-nav-label">مرور</span>
       <a class="pl-link {% if active_page == 'dashboard' %}is-active{% endif %}" href="{% url 'ledger:panel_dashboard' %}">{% svg_icon "home" %}<span>داشبورد حسابداری</span></a>
@@ -75,13 +76,16 @@
         {% endif %}
       {% endif %}
 
-      {% if ok_party or ok_account %}
+      {% if ok_party or ok_account or ok_setting %}
         <span class="pl-nav-label">کدینگ و اشخاص</span>
         {% if ok_party %}
           <a class="pl-link {% if active_page == 'parties' %}is-active{% endif %}" href="{% url 'ledger:panel_parties' %}">{% svg_icon "users" %}<span>اشخاص</span></a>
         {% endif %}
         {% if ok_account %}
           <a class="pl-link {% if active_page == 'accounts' %}is-active{% endif %}" href="{% url 'ledger:panel_accounts' %}">{% svg_icon "building" %}<span>حساب‌ها (کدینگ)</span></a>
+        {% endif %}
+        {% if ok_setting %}
+          <a class="pl-link {% if active_page == 'settings' %}is-active{% endif %}" href="{% url 'ledger:panel_settings' %}">{% svg_icon "settings" %}<span>تنظیمات حسابداری</span></a>
         {% endif %}
       {% endif %}
 

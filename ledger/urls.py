@@ -5,6 +5,7 @@ from django.urls import path
 from . import views
 from . import views_cheques
 from . import views_panel
+from . import views_settings
 from . import views_treasury
 
 app_name = 'ledger'
@@ -47,4 +48,9 @@ urlpatterns = [
     path('panel/accounts/', views_panel.panel_accounts, name='panel_accounts'),
     path('panel/parties/', views_panel.panel_parties, name='panel_parties'),
     path('panel/audit/', views_panel.panel_audit, name='panel_audit'),
+
+    # --- تنظیمات حسابداری شرکت (کدینگ پیش‌فرض + واحد پول)
+    # گیت: setting.view برای دیدن / setting.edit برای ذخیره (داخل خود ویو)
+    path('panel/settings/', views_settings.panel_settings, name='panel_settings'),
+    path('panel/settings/save/', views_settings.panel_settings_save, name='panel_settings_save'),
 ]
