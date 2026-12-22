@@ -14,6 +14,8 @@ from django.db.models import F, Max
 
 from ledger.models import FiscalYear, Party, Voucher, Account
 from ledger.services.audit import log_event
+from ledger.services.company_settings import (get_setting, missing_accounts_error,
+                                              missing_row_error)
 from ledger.services.vouchers import create_voucher, finalize_voucher, reverse_voucher
 
 from .models import Invoice, Quote, ZERO
@@ -67,12 +69,29 @@ def _active_fy(company, date):
 
 
 def _settings(company):
-    s = getattr(company, 'ledger_setting', None)
-    if s is None or s.ar_account_id is None or s.sales_account_id is None:
-        raise ValidationError(
-            'تنظیمات حسابداری شرکت کامل نیست؛ '
-            'ابتدا دستور init_company_ledger را اجرا کنید.')
-    return s
+    """ردیفِ تنظیماتِ حسابداری شرکت — همیشه *تازه* از دیتابیس.
+
+    دو تصمیمِ عمدی اینجاست و هر دو باگِ واقعی بودند:
+
+    - ``get_setting`` مستقیم می‌پرسد، نه ``getattr(company, 'ledger_setting')``.
+      رابطهٔ یک‌به‌یکِ معکوس روی *نمونه* کش می‌شود و ``save_setting`` آن کش را
+      پاک نمی‌کند؛ نمونهٔ قدیمیِ ``company`` بعد از تنظیم‌شدنِ حساب‌ها ردیفِ
+      کهنه را می‌دید و سند با حسابِ *قدیمی* نوشته می‌شد.
+    - این‌جا هیچ حسابِ خاصی را الزامی نمی‌کند. قبلاً «کامل بودنِ تنظیمات» یعنی
+      ``ar`` + ``sales`` برای **همهٔ** عملیات — حتی خرید که به هیچ‌کدام نیازی
+      ندارد. شرکتی که فقط حساب‌های سمت خرید را تنظیم کرده بود، با همان پیام
+      «تنظیمات حسابداری شرکت کامل نیست» از ثبت خرید هم محروم می‌شد، و ترفند
+      ``supplier.default_account`` در ``_accounts`` هرگز اجرا نمی‌شد (کد مرده:
+      گِیت قبل از آن رد می‌شود). همچنین پیام به ``init_company_ledger`` ارجاع
+      می‌داد — دستور ترمینالی که کاربر عادی به آن دسترسی ندارد.
+
+      الزام هر حساب حالا در ``_accounts`` همان مسیر و فقط برای حساب‌هایی است
+      که واقعاً در سندش مصرف می‌شوند.
+    """
+    setting = get_setting(company)
+    if setting is None:
+        raise missing_row_error()
+    return setting
 
 
 # ---------------------------------------------------------------- پیش‌فاکتور
@@ -126,6 +145,13 @@ def issue_invoice(company, user, *, customer, date, lines, vat_rate=ZERO,
         inv.created_by = user
         inv.status = Invoice.Status.DRAFT
         inv.vat_total = (inv.total * vat_rate / Decimal(100)).quantize(Decimal('0.01'))
+        # حساب‌های لازمِ *این* سند، قبل از اولین نوشتن — همه با هم جمع می‌شوند.
+        need = [('ar_account', ar_account), ('sales_account', settings.sales_account)]
+        if inv.vat_total > 0:
+            need.append(('vat_output_account', settings.vat_output_account))
+        missing = [name for name, acc in need if acc is None]
+        if missing:
+            raise missing_accounts_error(*missing)
         inv.save()
         _write_lines(Invoice, inv, cleaned)
 

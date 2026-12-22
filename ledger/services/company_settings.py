@@ -51,6 +51,36 @@ ACCOUNT_FIELD_NAMES = tuple(name for name, _ in ACCOUNT_FIELDS)
 #: ذخیره با ``DatabaseError`` می‌شکند (نه با پیامِ فارسی).
 _MAX_UNIT = 20
 
+#: راهنمای مشترکِ پیام‌ها. تنظیمات از این به بعد از *پنل* انجام می‌شود؛ پیامی
+#: که کاربر عادی را به ``init_company_ledger`` — دستور ترمینالی که دسترسی
+#: ندارد — ارجاع بدهد، بن‌بست است نه راهنما.
+PANEL_SETTINGS_HINT = 'از صفحهٔ «تنظیمات حسابداری» پنل تعیین کنید.'
+
+SETTINGS_ROW_HINT = ('تنظیمات حسابداری شرکت هنوز ساخته نشده است؛ ' + PANEL_SETTINGS_HINT
+                     + ' حساب‌های پیش‌فرض را انتخاب کنید.')
+
+
+def missing_row_error():
+    """«ردیفِ تنظیمات اصلاً وجود ندارد» — با کلیدِ ``settings``.
+
+    کلید دارد تا در ``message_dict`` بنشیند و فرم/تمپلیت بتواند نشان بدهد؛
+    ``ValidationError`` با پیامِ آزاد، ``message_dict`` خالی می‌دهد و هر مصرف‌کننده
+    مجبور می‌شود خودش بشکافد.
+    """
+    return ValidationError({'settings': SETTINGS_ROW_HINT})
+
+
+def missing_accounts_error(*names):
+    """حساب‌های تنظیم‌نشده — یک خطا به‌ازای هر نامیدان، با برچسبِ فارسی.
+
+    چرا کلیدِ نامیدان و نه یک پیام سراسری: تنها راه اینکه صفحهٔ صدور *همان*
+    حسابی را هدف بگیرد که کم است و کاربر بداند کدام فیلد را باید در تنظیمات
+    پر کند. پیام سراسری کاربر را به گشتن در یازده فیلد فرود می‌آورد.
+    """
+    labels = dict(ACCOUNT_FIELDS)
+    return ValidationError({n: f'«{labels[n]}» تنظیم نشده است؛ {PANEL_SETTINGS_HINT}'
+                            for n in names})
+
 
 class UnknownSettingField(ValueError):
     """نامیدانی که در ``ACCOUNT_FIELDS`` نیست — خطای *برنامه* است، نه کاربر.
@@ -62,7 +92,12 @@ class UnknownSettingField(ValueError):
 
 
 def get_setting(company):
-    """ردیفِ تنظیمات شرکت یا ``None`` (هنوز ساخته نشده)."""
+    """ردیفِ تنظیمات شرکت یا ``None`` (هنوز ساخته نشده).
+
+    عمداً یک ``SELECT`` مستقیم است و ``getattr(company, 'ledger_setting')`` نه:
+    رابطهٔ یک‌به‌یکِ معکوس روی *نمونه* کش می‌شود (``_state.fields_cache``) و
+    ``save_setting`` آن کش را پاک نمی‌کند.
+    """
     if company is None:
         return None
     return LedgerSetting.objects.filter(company=company).first()

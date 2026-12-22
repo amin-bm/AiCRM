@@ -23,6 +23,8 @@ from inventory.models import WarehouseDoc
 from inventory.services.documents import create_doc
 
 from .models import PurchaseInvoice, PurchaseLine, ZERO
+from ledger.services.company_settings import missing_accounts_error
+
 from .services import (_active_fy, _next_number, _settings)
 
 
@@ -76,16 +78,24 @@ def _open_fy(company, date):
 
 
 def _accounts(company, supplier, warehouse, has_vat):
+    """(AP، حساب کالا، مالیات ورودی) — فقط حساب‌هایی که *این* سند مصرف می‌کند.
+
+    ``supplier.default_account`` اولویت دارد و بعد پیش‌فرضِ شرکت؛ گیتِ سراسریِ
+    ``_settings`` قبلاً قبل از این خط رد می‌کرد و همین ترفند را کد مرده کرده بود.
+    کم‌بودن‌ها یک‌جا جمع می‌شوند، نه یکی‌یکی.
+    """
     settings = _settings(company)
     ap = supplier.default_account or settings.ap_account
-    if ap is None:
-        raise ValidationError({'ap_account': 'حساب پرداختنی تنظیم/انتخاب نشده است.'})
     goods = settings.inventory_account if warehouse else settings.purchase_account
-    if goods is None:
-        raise ValidationError({'goods': 'حساب موجودی/خرید تنظیم نشده است.'})
     vat = settings.vat_input_account if has_vat else None
-    if has_vat and vat is None:
-        raise ValidationError({'vat': 'حساب مالیات خرید تنظیم نشده است.'})
+
+    need = [('ap_account', ap),
+            ('inventory_account' if warehouse else 'purchase_account', goods)]
+    if has_vat:
+        need.append(('vat_input_account', vat))
+    missing = [name for name, acc in need if acc is None]
+    if missing:
+        raise missing_accounts_error(*missing)
     return ap, goods, vat
 
 

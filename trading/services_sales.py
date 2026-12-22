@@ -30,6 +30,8 @@ from inventory.models import WarehouseDoc
 from inventory.services.documents import create_doc, doc_movements
 
 from .models import Invoice, InvoiceLine, ZERO
+from ledger.services.company_settings import missing_accounts_error
+
 from .services import _active_fy, _next_number, _settings, _validate_party
 
 TWO_PLACES = Decimal('0.01')
@@ -134,23 +136,28 @@ def _open_fy(company, date):
 
 
 def _accounts(company, customer, warehouse, has_vat):
-    """(AR، فروش، مالیات خروجی، موجودی کالا، بهای تمام‌شده)"""
+    """(AR، فروش، مالیات خروجی، موجودی کالا، بهای تمام‌شده)
+
+    حساب‌های کم‌بودن **یک‌جا** جمع می‌شوند نه یکی‌یکی: کاربر باید یک‌بار و کامل
+    بفهمد کدام فیلدهای تنظیمات را باید پر کند، نه اینکه هر بار یک خطای تازه
+    بگیرد و برگردد. برچسب‌ها هم از ``ACCOUNT_FIELDS`` می‌آیند تا نامِ حساب در
+    پیامِ خطا با نامِ همان فیلد در صفحهٔ تنظیمات یکی باشد.
+    """
     settings = _settings(company)
     ar = customer.default_account or settings.ar_account
-    if ar is None:
-        raise ValidationError({'ar_account': 'حساب دریافتنی تنظیم/انتخاب نشده است.'})
-    sales = settings.sales_account
-    if sales is None:
-        raise ValidationError({'sales_account': 'حساب فروش تنظیم نشده است.'})
     vat = settings.vat_output_account if has_vat else None
-    if has_vat and vat is None:
-        raise ValidationError({'vat': 'حساب مالیات فروش تنظیم نشده است.'})
     goods = settings.inventory_account if warehouse else None
     cogs = settings.cogs_account if warehouse else None
-    if warehouse and (goods is None or cogs is None):
-        raise ValidationError(
-            {'goods': 'حساب موجودی کالا/بهای تمام‌شده تنظیم نشده است.'})
-    return ar, sales, vat, goods, cogs
+
+    need = [('ar_account', ar), ('sales_account', settings.sales_account)]
+    if has_vat:
+        need.append(('vat_output_account', vat))
+    if warehouse:
+        need += [('inventory_account', goods), ('cogs_account', cogs)]
+    missing = [name for name, acc in need if acc is None]
+    if missing:
+        raise missing_accounts_error(*missing)
+    return ar, settings.sales_account, vat, goods, cogs
 
 
 # --------------------------------------------------------------------------- #
@@ -260,6 +267,10 @@ def receive_payment(invoice, user, amount, *, method=Payment.Method.CASH, accoun
 
     counterpart = (invoice.ar_account or invoice.customer.default_account
                    or _settings(invoice.company).ar_account)
+    if counterpart is None:
+        # قبلاً اینجا ``None`` می‌رفت و ``resolve_counterpart`` با پیامیgeneric
+        # برمی‌گشت؛ حالا می‌دانیم منبعِ کم‌بودن کجاست.
+        raise missing_accounts_error('ar_account')
     payment = create_payment(
         invoice.company, user, direction=Payment.Direction.RECEIVE, amount=amount,
         cash_account=account, party=invoice.customer, counterpart_account=counterpart,
