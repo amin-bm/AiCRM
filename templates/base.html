@@ -32,26 +32,7 @@
         <a class="nav-pill {% if request.path|slice:':10' == '/companies' %}active{% endif %}" href="{% url 'companies:list' %}">{% svg_icon "building" %}<span>شرکت‌ها</span></a>
         <a class="nav-pill {% if request.path|slice:':6' == '/deals' %}active{% endif %}" href="{% url 'deals:board' %}">{% svg_icon "target" %}<span>معاملات</span></a>
         <a class="nav-pill {% if request.path|slice:':6' == '/tasks' %}active{% endif %}" href="{% url 'tasks:list' %}">{% svg_icon "check-square" %}<span>وظایف</span></a>
-{% can_do 'report.view' as can_reports %}
-{% if can_reports %}
-<a class="nav-pill" href="{% url 'finreports:hub' %}"><span>گزارش‌های مالی</span></a>
-{% endif %}
-{% can_do 'voucher.view' as can_ledger %}
-{% if can_ledger %}
-<a class="nav-pill {% if request.path|slice:':7' == '/ledger' and request.path != '/ledger/fiscal/' and request.path|slice:':16' != '/ledger/treasury' and request.path|slice:':9' != '/ledger/ch' %}active{% endif %}" href="{% url 'ledger:voucher_list' %}"><span>اسناد حسابداری</span></a>
-{% endif %}
-{% can_do 'fiscal.view' as can_fiscal %}
-{% if can_fiscal %}
-<a class="nav-pill {% if request.path|slice:':14' == '/ledger/fiscal' %}active{% endif %}" href="{% url 'ledger:fiscal_year_list' %}"><span>سال مالی</span></a>
-{% endif %}
-{% can_do 'treasury.view' as can_treasury %}
-{% if can_treasury %}
-<a class="nav-pill {% if request.path|slice:':16' == '/ledger/treasury' %}active{% endif %}" href="{% url 'ledger:treasury_list' %}"><span>خزانه</span></a>
-{% endif %}
-{% can_do 'cheque.view' as can_cheques %}
-{% if can_cheques %}
-<a class="nav-pill {% if request.path|slice:':9' == '/ledger/ch' %}active{% endif %}" href="{% url 'ledger:cheque_list' %}"><span>چک‌ها</span></a>
-{% endif %}
+        {# آیتم‌های حسابداری (گزارش‌های مالی، اسناد، سال مالی، خزانه، چک‌ها) عمداً در منوی CRM نیستند — در پنل مستقل حسابداری (/ledger/panel/) زندگی می‌کنند #}
 
       {% can_do 'purchase.view' as can_purchase %}
       {% if can_purchase %}
