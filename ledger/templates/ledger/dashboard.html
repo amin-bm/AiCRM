@@ -1,110 +1,254 @@
 {% extends 'ledger/base.html' %}
-{% load ui_tags %}
-{% block title %}داشبورد حسابداری — {{ company.name }}{% endblock %}
+{% load ui_tags reports_links %}
+{# داشبورد حسابداری — وضعیت امروز دفاتر + دسترسی سریع.
+   اعداد از ``views_panel.panel_dashboard`` می‌آیند؛ ظاهر کاملاً از سیستم
+   طراحی پنل (``static/css/panel.css``) است — هیچ استایل inline ندارد.
+   موبایل: KPIها دو/یک‌ستونه، جدول‌ها به فهرست کارتی تبدیل می‌شوند و
+   دکمهٔ شناور (FAB) ثبت سند همیشه در دسترس است. #}
+
+{% block title %}داشبورد — پنل حسابداری{% endblock %}
 {% block page_title %}داشبورد حسابداری{% endblock %}
-{% block page_sub %}شرکت: {{ company.name }} — نمای کلی دفاتر، نقد و سررسیدها{% endblock %}
+{% block page_sub %}شرکت {{ company.name }} — تصویر امروز دفاتر{% endblock %}
+
+{% block page_actions %}
+  {% if can_vouchers %}
+    <a class="btn btn-primary" href="{% url 'ledger:voucher_create' %}">{% svg_icon 'plus' %} سند جدید</a>
+  {% endif %}
+  {% if can_report %}
+    <a class="btn" href="{% href 'finreports:hub' %}">{% svg_icon 'bar-chart' %} گزارش‌ها</a>
+  {% endif %}
+{% endblock %}
+
 {% block content %}
-<style>
-  .pd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin-bottom:18px}
-  .pd-card{background:#fff;border:1px solid #e6e8ee;border-radius:12px;padding:14px 16px;display:block}
-  a.pd-card:hover{border-color:#c9cfd9}
-  .pd-card b{display:block;font-size:13px;color:#8a90a0;font-weight:600;margin-bottom:6px}
-  .pd-card .v{font-size:22px;font-weight:700;color:#1f2430;font-variant-numeric:tabular-nums}
-  .pd-card .h{font-size:12px;color:#9aa0ae;margin-top:4px}
-  .pd-sec{background:#fff;border:1px solid #e6e8ee;border-radius:12px;padding:14px 16px;margin-bottom:16px}
-  .pd-sec h2{font-size:15px;font-weight:700;margin-bottom:10px}
-  .pd-table{width:100%;border-collapse:collapse}
-  .pd-table th,.pd-table td{padding:7px 8px;border-bottom:1px solid #eef0f4;text-align:right;font-size:13.5px}
-  .pd-table th{background:#f6f7fa;color:#5b6472;font-weight:600}
-  .pd-table tr:last-child td{border-bottom:none}
-  .pd-badge{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px}
-  .pd-draft{background:#fff3d6;color:#8a6d1a}
-  .pd-final{background:#dff5e3;color:#1d7a35}
-  .pd-receive{background:#dff5e3;color:#1d7a35}
-  .pd-pay{background:#eaf1fd;color:#1c4c96}
-  .num{text-align:left;direction:ltr;font-variant-numeric:tabular-nums}
-  .muted{color:#8a90a0;font-size:12.5px}
-  .pd-links{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
-  .pd-links a{background:#fff;border:1px solid #e6e8ee;border-radius:99px;padding:6px 14px;font-size:13.5px;color:#3b4252}
-  .pd-links a:hover{border-color:#b9c0cc}
-</style>
-
-<div class="pd-grid">
-  {% if cash_balance == None %}
-    <div class="pd-card"><b>مانده نقد (صندوق و بانک)</b><span class="v muted">تعریف‌نشده</span><span class="h">حساب نقدی برای این شرکت در چارت نیست</span></div>
-  {% else %}
-    <div class="pd-card"><b>مانده نقد (صندوق و بانک)</b><span class="v num">{{ cash_balance }} ریال</span><span class="h">جمع اسناد نهایی</span></div>
-  {% endif %}
-
-  {% if can_vouchers %}<a class="pd-card" href="{% url 'ledger:voucher_list' %}"><b>سناد نهایی</b><span class="v">{% fa stat_final_vouchers %}</span><span class="h">سند صادر‌وکنترل‌شده</span></a>{% endif %}
-  {% if can_vouchers %}<a class="pd-card" href="{% url 'ledger:voucher_list' %}?status=draft"><b>سناد پیش‌نویس</b><span class="v">{% fa stat_draft_vouchers %}</span><span class="h">هنوز نهایی نشده</span></a>{% endif %}
-  <a class="pd-card" href="{% url 'ledger:panel_parties' %}"><b>اشخاص فعال</b><span class="v">{% fa stat_parties %}</span><span class="h">طرف‌حساب‌های ثبت‌شده</span></a>
-  <a class="pd-card" href="{% url 'ledger:panel_accounts' %}?postable=1&amp;state=active"><b>حساب قابل‌ثبت فعال</b><span class="v">{% fa stat_accounts %}</span><span class="h">کدینگ قابل استفاده در سند</span></a>
-
-  {% if can_cheques %}
-    <a class="pd-card" href="{% url 'ledger:cheque_list' %}?direction=receive&amp;status=pending"><b>چک دریافتی در جریان</b><span class="v num">{% if cheques_receive %}{{ cheques_receive.total }} ریال{% else %}۰ ریال{% endif %}</span><span class="h">{% if cheques_receive %}{% fa cheques_receive.n %} چک{% else %}بدون چک باز{% endif %}</span></a>
-    <a class="pd-card" href="{% url 'ledger:cheque_list' %}?direction=pay&amp;status=pending"><b>چک پرداختی در جریان</b><span class="v num">{% if cheques_pay %}{{ cheques_pay.total }} ریال{% else %}۰ ریال{% endif %}</span><span class="h">{% if cheques_pay %}{% fa cheques_pay.n %} چک{% else %}بدون چک باز{% endif %}</span></a>
-    <a class="pd-card" href="{% url 'ledger:cheque_maturity' %}"><b>سررسید گذشته</b><span class="v">{% fa overdue_cheques %}</span><span class="h">چک معوق — نیازمند پیگیری</span></a>
-  {% endif %}
-</div>
-
-<div class="pd-links">
+  {# ---- سال مالی فعال؛ اگر نیست، کارت هشدار با دعوت به اقدام ---- #}
   {% if fiscal_year %}
-    <span class="muted">سال مالی فعال: {{ fiscal_year.name }} — {% jalali_short fiscal_year.date_from %} تا {% jalali_short fiscal_year.date_to %}</span>
+    <div class="dash-fy">
+      <span class="dash-fy-dot" aria-hidden="true"></span>
+      <span>سال مالی فعال: <strong>{{ fiscal_year.name }}</strong></span>
+      <span class="dash-fy-range">{% jalali_short fiscal_year.start_date %} تا {% jalali_short fiscal_year.end_date %}</span>
+      {% if can_fiscal %}
+        <a class="dash-fy-link" href="{% href 'ledger:fiscal_year_list' %}">تغییر</a>
+      {% endif %}
+    </div>
   {% else %}
-    <span class="muted">سال مالی فعالی ثبت نشده است. تا تعیین سال مالی، امکان ثبت سند وجود ندارد.</span>
-    {% if can_fiscal %}<a href="{% url 'ledger:fiscal_year_list' %}">تنظیم سال مالی ←</a>{% endif %}
+    <div class="dash-warn">
+      {% svg_icon 'zap' %}
+      <div class="dash-warn-text">
+        <strong>هیچ سال مالی فعالی وجود ندارد.</strong>
+        <span>تا تعیین سال مالی، ثبت سند و گزارش‌گیری قفل می‌ماند.</span>
+      </div>
+      {% if can_fiscal %}
+        <a class="btn btn-primary btn-sm" href="{% url 'ledger:fiscal_year_list' %}">تنظیم سال مالی</a>
+      {% endif %}
+    </div>
   {% endif %}
-  {% if can_vouchers %}<a href="{% url 'ledger:voucher_create' %}">＋ سند جدید</a>{% endif %}
-  {% if can_report %}<a href="{% url 'finreports:journal' %}">دفتر روزنامه</a><a href="{% url 'finreports:trial_balance' %}">تراز آزمایشی</a><a href="{% url 'finreports:hub' %}">مرکز گزارش‌ها</a>{% endif %}
-  {% if can_treasury %}<a href="{% url 'ledger:treasury_list' %}">دریافت / پرداخت</a>{% endif %}
-  {% if can_cheques %}<a href="{% url 'ledger:cheque_list' %}">چک‌ها</a>{% endif %}
-  <a href="{% url 'ledger:panel_audit' %}">تاریخچهٔ عملیات</a>
-</div>
 
-<div class="pd-sec">
-  <h2>آخرین اسناد</h2>
-  {% if recent_vouchers %}
-    <table class="pd-table">
-      <thead><tr><th>شماره</th><th>تاریخ</th><th>شرح</th><th>جمع بدهکار</th><th>وضعیت</th></tr></thead>
-      <tbody>
-      {% for v in recent_vouchers %}
-        <tr>
-          <td class="num">{{ v.voucher_no|default:"—" }}</td>
-          <td class="num">{% jalali_short v.date %}</td>
-          <td>{{ v.description|truncatechars:60|default:"—" }}</td>
-          <td class="num">{{ v.total_debit }}</td>
-          <td>{% if v.status == 'draft' %}<span class="pd-badge pd-draft">پیش‌نویس</span>{% else %}<span class="pd-badge pd-final">نهایی</span>{% endif %}</td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  {% else %}
-    <p class="muted">هنوز سندی ثبت نشده است.</p>
-  {% endif %}
-</div>
+  {# ---- ۱) شاخص‌های کلیدی: هرکدام تا جای ممکن به صفحهٔ خودش لینک است ---- #}
+  <div class="kpi-grid">
+    {% if can_vouchers %}<a class="kpi blue" href="{% url 'ledger:voucher_list' %}">{% else %}<div class="kpi blue">{% endif %}
+      <div class="kpi-top"><span class="kpi-label"><span class="kpi-ic">{% svg_icon 'file-text' %}</span> اسناد نهایی</span></div>
+      <div class="kpi-value">{{ stat_final_vouchers|fa_amount }}</div>
+      <div class="kpi-meta">{% if stat_draft_vouchers %}{{ stat_draft_vouchers|fa_amount }} پیش‌نویس در انتظار ثبت{% else %}همهٔ سندها ثبت شده‌اند{% endif %}</div>
+    {% if can_vouchers %}</a>{% else %}</div>{% endif %}
 
-{% if can_cheques %}
-<div class="pd-sec">
-  <h2>سررسیدهای نزدیک (چک‌های در جریان)</h2>
-  {% if upcoming_cheques %}
-    <table class="pd-table">
-      <thead><tr><th>شخص</th><th>جهت</th><th>شمارهٔ چک</th><th>مبلغ</th><th>سررسید</th></tr></thead>
-      <tbody>
-      {% for c in upcoming_cheques %}
-        <tr>
-          <td>{{ c.party.name }}</td>
-          <td>{% if c.direction == 'receive' %}<span class="pd-badge pd-receive">دریافتی</span>{% else %}<span class="pd-badge pd-pay">پرداختی</span>{% endif %}</td>
-          <td class="num">{{ c.cheque_no }}</td>
-          <td class="num">{{ c.amount }}</td>
-          <td class="num">{% jalali_short c.due_date %}</td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  {% else %}
-    <p class="muted">چک بازِ در جریانی وجود ندارد.</p>
+    <a class="kpi purple" href="{% url 'ledger:panel_parties' %}">
+      <div class="kpi-top"><span class="kpi-label"><span class="kpi-ic">{% svg_icon 'users' %}</span> طرف‌های فعال</span></div>
+      <div class="kpi-value">{{ stat_parties|fa_amount }}</div>
+      <div class="kpi-meta">مشتری، فروشنده و شریک</div>
+    </a>
+
+    <a class="kpi" href="{% url 'ledger:panel_accounts' %}">
+      <div class="kpi-top"><span class="kpi-label"><span class="kpi-ic">{% svg_icon 'book' %}</span> حساب‌های تعریف‌شده</span></div>
+      <div class="kpi-value">{{ stat_accounts|fa_amount }}</div>
+      <div class="kpi-meta">کدینگ جریانِ قابل‌ثبت</div>
+    </a>
+
+    {% if can_treasury %}<a class="kpi {% if has_cash %}green{% endif %}" href="{% url 'ledger:treasury_list' %}">{% else %}<div class="kpi {% if has_cash %}green{% endif %}">{% endif %}
+      <div class="kpi-top"><span class="kpi-label"><span class="kpi-ic">{% svg_icon 'wallet' %}</span> مانده نقد</span></div>
+      <div class="kpi-value">{{ cash_balance|fa_amount }}</div>
+      <div class="kpi-meta">ماندهٔ حساب‌های نقد از اسناد نهایی</div>
+    {% if can_treasury %}</a>{% else %}</div>{% endif %}
+
+    {% if can_cheques %}
+      <a class="kpi green" href="{% url 'ledger:cheque_list' %}">
+        <div class="kpi-top"><span class="kpi-label"><span class="kpi-ic">{% svg_icon 'credit-card' %}</span> چک‌های دریافتنی</span></div>
+        <div class="kpi-value">{% if cheques_receive %}{{ cheques_receive.total|fa_amount }}{% else %}—{% endif %}</div>
+        <div class="kpi-meta">{% if cheques_receive.n %}{{ cheques_receive.n|fa_amount }} چک در جریان{% else %}چکی در جریان نیست{% endif %}</div>
+      </a>
+      <a class="kpi amber" href="{% url 'ledger:cheque_list' %}">
+        <div class="kpi-top"><span class="kpi-label"><span class="kpi-ic">{% svg_icon 'credit-card' %}</span> چک‌های پرداختنی</span></div>
+        <div class="kpi-value">{% if cheques_pay %}{{ cheques_pay.total|fa_amount }}{% else %}—{% endif %}</div>
+        <div class="kpi-meta">{% if cheques_pay.n %}{{ cheques_pay.n|fa_amount }} چک در جریان{% else %}چکی در جریان نیست{% endif %}</div>
+      </a>
+      {% if overdue_cheques %}
+        <a class="kpi red" href="{% url 'ledger:cheque_maturity' %}">
+          <div class="kpi-top"><span class="kpi-label"><span class="kpi-ic">{% svg_icon 'clock' %}</span> سررسید عبورکرده</span></div>
+          <div class="kpi-value">{{ overdue_cheques|fa_amount }}</div>
+          <div class="kpi-meta down">نیازمند پیگیری فوری</div>
+        </a>
+      {% else %}
+        <a class="kpi" href="{% url 'ledger:cheque_maturity' %}">
+          <div class="kpi-top"><span class="kpi-label"><span class="kpi-ic">{% svg_icon 'clock' %}</span> سررسید عبورکرده</span></div>
+          <div class="kpi-value">۰</div>
+          <div class="kpi-meta up">موردی عقب نیفتاده است</div>
+        </a>
+      {% endif %}
+    {% endif %}
+  </div>
+
+  {# ---- ۲) دسترسی سریع: کاشی‌های پرکاربرد ---- #}
+  <div class="dash-tiles">
+    {% if can_vouchers %}
+      <a class="dash-tile" href="{% url 'ledger:voucher_create' %}">
+        <span class="dash-tile-ic">{% svg_icon 'plus' %}</span>
+        <span class="dash-tile-t">ثبت سند</span>
+        <span class="dash-tile-d">سند حسابداری جدید بزنید</span>
+      </a>
+    {% endif %}
+    <a class="dash-tile" href="{% url 'ledger:panel_parties' %}">
+      <span class="dash-tile-ic">{% svg_icon 'users' %}</span>
+      <span class="dash-tile-t">طرف‌ها</span>
+      <span class="dash-tile-d">مشتری، فروشنده، شریک</span>
+    </a>
+    <a class="dash-tile" href="{% url 'ledger:panel_accounts' %}">
+      <span class="dash-tile-ic">{% svg_icon 'book' %}</span>
+      <span class="dash-tile-t">حساب‌ها</span>
+      <span class="dash-tile-d">کدینگ حساب‌ها</span>
+    </a>
+    {% if can_report %}
+      <a class="dash-tile" href="{% href 'finreports:journal' %}">
+        <span class="dash-tile-ic">{% svg_icon 'file-text' %}</span>
+        <span class="dash-tile-t">دفتر کل</span>
+        <span class="dash-tile-d">ریز عملیات روزانه</span>
+      </a>
+      <a class="dash-tile" href="{% href 'finreports:trial_balance' %}">
+        <span class="dash-tile-ic">{% svg_icon 'check-square' %}</span>
+        <span class="dash-tile-t">تراز آزمایشی</span>
+        <span class="dash-tile-d">بدهکار و بستانکار</span>
+      </a>
+    {% endif %}
+    {% if can_cheques %}
+      <a class="dash-tile" href="{% url 'ledger:cheque_list' %}">
+        <span class="dash-tile-ic">{% svg_icon 'credit-card' %}</span>
+        <span class="dash-tile-t">چک‌ها</span>
+        <span class="dash-tile-d">دریافتنی و پرداختنی</span>
+      </a>
+      <a class="dash-tile" href="{% url 'ledger:cheque_maturity' %}">
+        <span class="dash-tile-ic">{% svg_icon 'calendar' %}</span>
+        <span class="dash-tile-t">سررسید چک‌ها</span>
+        <span class="dash-tile-d">چک‌های پیشِ رو</span>
+      </a>
+    {% endif %}
+    {% if can_treasury %}
+      <a class="dash-tile" href="{% url 'ledger:treasury_list' %}">
+        <span class="dash-tile-ic">{% svg_icon 'wallet' %}</span>
+        <span class="dash-tile-t">صندوق</span>
+        <span class="dash-tile-d">وجوه نقد و بانک</span>
+      </a>
+    {% endif %}
+    <a class="dash-tile" href="{% href 'ledger:panel_audit' %}">
+      <span class="dash-tile-ic">{% svg_icon 'clock' %}</span>
+      <span class="dash-tile-t">ثبت رویدادها</span>
+      <span class="dash-tile-d">تاریخچهٔ عملیات</span>
+    </a>
+  </div>
+
+  {# ---- ۳) دو جدول زندهٔ داشبورد ---- #}
+  <div class="dash-cols">
+    <section class="card">
+      <div class="card-head">
+        <h3>{% svg_icon 'file-text' %} اسناد اخیر</h3>
+        {% if can_vouchers %}
+          <div class="card-head-actions">
+            <a class="btn btn-ghost btn-sm" href="{% url 'ledger:voucher_list' %}">مشاهدهٔ همه</a>
+          </div>
+        {% endif %}
+      </div>
+      <div class="card-body tight">
+        {% if recent_vouchers %}
+          <div class="table-wrap">
+            <table class="dash-table">
+              <thead>
+                <tr><th>سند</th><th>تاریخ</th><th>شرح</th><th>وضعیت</th></tr>
+              </thead>
+              <tbody>
+                {% for v in recent_vouchers %}
+                  <tr>
+                    <td data-label="سند">
+                      {% if can_vouchers and v.status == 'final' %}
+                        <a href="{% url 'ledger:voucher_detail' v.pk %}">{{ v.number|default:'—' }}</a>
+                      {% else %}
+                        {{ v.number|default:'—' }}
+                      {% endif %}
+                    </td>
+                    <td data-label="تاریخ">{% jalali_short v.date %}</td>
+                    <td data-label="شرح" class="dash-desc">{{ v.description|truncatechars:60|default:'—' }}</td>
+                    <td data-label="وضعیت">
+                      {% if v.status == 'final' %}
+                        <span class="dash-pill green">نهایی</span>
+                      {% else %}
+                        <span class="dash-pill">پیش‌نویس</span>
+                      {% endif %}
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <div class="dash-empty">
+            {% svg_icon 'box' %}
+            <p><strong>هنوز سندی ثبت نشده است.</strong><br>برای شروع، اولین سند حسابداری را صادر کنید.</p>
+            {% if can_vouchers %}
+              <a class="btn btn-primary btn-sm" href="{% url 'ledger:voucher_create' %}">{% svg_icon 'plus' %} سند جدید</a>
+            {% endif %}
+          </div>
+        {% endif %}
+      </div>
+    </section>
+
+    {% if can_cheques %}
+      <section class="card">
+        <div class="card-head">
+          <h3>{% svg_icon 'calendar' %} سررسید چک‌ها</h3>
+          <div class="card-head-actions">
+            <a class="btn btn-ghost btn-sm" href="{% url 'ledger:cheque_maturity' %}">همه</a>
+          </div>
+        </div>
+        <div class="card-body tight">
+          {% if upcoming_cheques %}
+            <div class="table-wrap">
+              <table class="dash-table">
+                <thead>
+                  <tr><th>طرف حساب</th><th>مبلغ</th><th>سررسید</th></tr>
+                </thead>
+                <tbody>
+                  {% for c in upcoming_cheques %}
+                    <tr>
+                      <td data-label="طرف حساب">{{ c.party.name }}</td>
+                      <td data-label="مبلغ">{{ c.amount|fa_amount }}</td>
+                      <td data-label="سررسید">
+                        {% jalali_short c.due_date %}
+                        {% if c.due_date < today %}<span class="dash-pill red">عبورکرده</span>{% endif %}
+                      </td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% else %}
+            <div class="dash-empty">
+              {% svg_icon 'check-circle' %}
+              <p><strong>چکی در جریان نیست.</strong><br>همهٔ چک‌ها تسویه یا لغو شده‌اند.</p>
+            </div>
+          {% endif %}
+        </div>
+      </section>
+    {% endif %}
+  </div>
+
+  {# ---- ۴) FAB موبایل: ثبت سند، همیشه در دسترس ---- #}
+  {% if can_vouchers %}
+    <a class="dash-fab" href="{% url 'ledger:voucher_create' %}" aria-label="ثبت سند جدید">{% svg_icon 'plus' %}</a>
   {% endif %}
-</div>
-{% endif %}
 {% endblock %}

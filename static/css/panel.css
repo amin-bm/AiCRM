@@ -947,3 +947,129 @@ select.input {
   .kpi-grid { grid-template-columns: 1fr; }
   .pl-content { padding: 12px 10px 44px; }
 }
+
+
+/* ============================================================ داشبورد
+   کلاس‌های مخصوص ``ledger/dashboard.html`` (بازطراحی UX/UI + موبایل).
+   سیستم طراحی: رنگ/کارت/KPI از بخش‌های بالا می‌آید؛ اینجا فقط
+   نوار سال مالی، کاشی‌های دسترسی سریع، جدول‌های کارتی و FAB است. */
+a.kpi { display: block; text-decoration: none; color: inherit; }
+.dash-fy {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px;
+  background: var(--pl-surface); border: 1px solid var(--pl-border);
+  border-radius: 12px; padding: 10px 14px; margin-bottom: 18px;
+  font-size: 12.5px; color: var(--pl-muted);
+}
+.dash-fy strong { color: var(--pl-text); font-size: 13px; }
+.dash-fy-dot { width: 8px; height: 8px; border-radius: 50%; flex: none;
+  background: var(--pl-green); box-shadow: 0 0 0 3px var(--pl-green-soft); }
+.dash-fy-range { font-variant-numeric: tabular-nums; }
+.dash-fy-link { margin-inline-start: auto; color: var(--pl-accent);
+  text-decoration: none; font-weight: 600; }
+.dash-fy-link:hover { text-decoration: underline; }
+
+.dash-warn {
+  display: flex; align-items: center; gap: 12px;
+  background: var(--pl-amber-soft); border: 1px solid #fde68a;
+  border-radius: var(--pl-radius); padding: 14px 16px; margin-bottom: 18px;
+}
+.dash-warn > .ic { width: 22px; height: 22px; color: #d97706; flex: none; }
+.dash-warn-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dash-warn-text strong { font-size: 13.5px; color: #92400e; }
+.dash-warn-text span { font-size: 12px; color: #b45309; }
+.dash-warn .btn { margin-inline-start: auto; flex: none; }
+
+/* کاشی‌های دسترسی سریع */
+.dash-tiles {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 12px; margin-bottom: 20px;
+}
+.dash-tile {
+  display: flex; flex-direction: column; gap: 6px;
+  background: var(--pl-surface); border: 1px solid var(--pl-border);
+  border-radius: var(--pl-radius); padding: 14px;
+  text-decoration: none; color: inherit; box-shadow: var(--pl-shadow-sm);
+  transition: transform .18s var(--pl-ease), box-shadow .18s var(--pl-ease), border-color .18s;
+}
+.dash-tile:hover { transform: translateY(-2px); box-shadow: var(--pl-shadow); border-color: var(--pl-border-2); }
+.dash-tile:focus-visible, .dash-fy-link:focus-visible, .dash-fab:focus-visible {
+  outline: 2px solid var(--pl-accent); outline-offset: 2px;
+}
+.dash-tile-ic {
+  width: 36px; height: 36px; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--pl-accent-soft); color: var(--pl-accent);
+}
+.dash-tile-ic .ic { width: 18px; height: 18px; }
+.dash-tile:nth-child(3n+2) .dash-tile-ic { background: var(--pl-green-soft); color: var(--pl-green); }
+.dash-tile:nth-child(3n) .dash-tile-ic { background: var(--pl-purple-soft); color: var(--pl-purple); }
+.dash-tile-t { font-size: 13px; font-weight: 600; }
+.dash-tile-d { font-size: 11px; color: var(--pl-muted); line-height: 1.6; }
+
+/* دو ستونِ جدول‌ها؛ زیر ۹۸۰px تک‌ستونه */
+.dash-cols { display: grid; grid-template-columns: 1.15fr .85fr; gap: 14px; align-items: start; }
+@media (max-width: 980px) { .dash-cols { grid-template-columns: 1fr; } }
+
+/* جدول‌های داشبورد */
+.dash-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.dash-table th {
+  text-align: right; font-size: 11px; font-weight: 600; color: var(--pl-muted);
+  padding: 10px 14px; border-bottom: 1px solid var(--pl-border);
+  white-space: nowrap; background: var(--pl-surface-2);
+}
+.dash-table td { padding: 10px 14px; border-bottom: 1px solid var(--pl-border); vertical-align: middle; }
+.dash-table tbody tr:last-child td { border-bottom: 0; }
+.dash-table tbody tr { transition: background .15s; }
+.dash-table tbody tr:hover { background: var(--pl-surface-2); }
+.dash-table a { color: var(--pl-accent); text-decoration: none; font-weight: 600; }
+.dash-table a:hover { text-decoration: underline; }
+.dash-desc { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--pl-muted); }
+
+/* قرص وضعیت/برچسب */
+.dash-pill {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2.5px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 600;
+  background: var(--pl-surface-2); border: 1px solid var(--pl-border);
+  color: var(--pl-muted); white-space: nowrap;
+}
+.dash-pill.green { background: var(--pl-green-soft); border-color: transparent; color: var(--pl-green); }
+.dash-pill.amber { background: var(--pl-amber-soft); border-color: transparent; color: #d97706; }
+.dash-pill.red { background: var(--pl-red-soft); border-color: transparent; color: var(--pl-red); }
+
+/* حالت خالی */
+.dash-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 34px 18px; text-align: center; }
+.dash-empty > .ic { width: 34px; height: 34px; color: var(--pl-border-2); }
+.dash-empty p { margin: 0; font-size: 12.5px; color: var(--pl-muted); line-height: 1.9; }
+.dash-empty strong { color: var(--pl-text); font-size: 13.5px; }
+
+/* FAB موبایل — بالای نوار ناوبری، زیر backdrop */
+.dash-fab {
+  position: fixed; z-index: 40;
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px)); inset-inline-end: 18px;
+  width: 54px; height: 54px; border-radius: 50%;
+  background: linear-gradient(135deg, var(--pl-accent), #5548e8); color: #fff;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 10px 24px -6px rgba(79, 70, 229, .55);
+  text-decoration: none; transition: transform .18s var(--pl-ease);
+}
+.dash-fab .ic { width: 22px; height: 22px; }
+.dash-fab:active { transform: scale(.94); }
+@media (min-width: 768px) { .dash-fab { display: none; } }
+
+/* موبایل: جدول‌ها به فهرست کارتی تبدیل می‌شوند (thead پنهان، tdها ردیفی) */
+@media (max-width: 767.98px) {
+  .dash-table thead { display: none; }
+  .dash-table, .dash-table tbody, .dash-table tr, .dash-table td { display: block; width: 100%; }
+  .dash-table tr {
+    border: 1px solid var(--pl-border); border-radius: 12px;
+    padding: 4px 12px; margin: 10px 12px; background: var(--pl-surface);
+  }
+  .dash-table tbody tr:hover { background: var(--pl-surface); }
+  .dash-table td { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 7px 0; border-bottom: 0; }
+  .dash-table td + td { border-top: 1px dashed var(--pl-border); }
+  .dash-table td::before { content: attr(data-label); font-size: 10.5px; color: var(--pl-muted); font-weight: 600; flex: none; }
+  .dash-desc { max-width: 62%; text-align: left; white-space: normal; }
+  .dash-tiles { grid-template-columns: repeat(2, 1fr); }
+  .dash-warn { flex-wrap: wrap; }
+  .dash-warn .btn { margin-inline-start: 34px; }
+}

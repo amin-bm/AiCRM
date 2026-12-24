@@ -130,6 +130,8 @@ def panel_dashboard(request):
     }
     overdue = pending.filter(due_date__lt=_today_or(today)).count()
 
+    cash_balance = _cash_balance(company)
+
     ctx = {
         'panel': 'accounting',
         'active_page': 'dashboard',
@@ -139,7 +141,12 @@ def panel_dashboard(request):
         'stat_draft_vouchers': draft_count,
         'stat_parties': parties_active,
         'stat_accounts': accounts_count,
-        'cash_balance': _cash_balance(company),
+        # ``cash_balance=None`` یعنی شرکت حسابِ نقدِ قابل‌ثبتی *ندارد*؛ ``has_cash``
+        # به قالب اجازه می‌دهد صفر را از «ندارد» تشخیص دهد (نه خالی، نه خط‌تیره).
+        'cash_balance': cash_balance,
+        'has_cash': cash_balance is not None,
+        # جهت بدون چکِ جاری = ``None`` (نه dict صفر؛ تست‌ها همین را پین کرده‌اند).
+        # قالب ``None`` را «—» و «چکی در جریان نیست» نشان می‌دهد، پس خالی رندر نمی‌شود.
         'cheques_receive': cheques.get(Cheque.Direction.RECEIVE),
         'cheques_pay': cheques.get(Cheque.Direction.PAY),
         'overdue_cheques': overdue,
@@ -152,6 +159,8 @@ def panel_dashboard(request):
         'can_report': _can(user, company, 'report.view'),
         'can_treasury': _can(user, company, 'treasury.view'),
         'can_cheques': _can(user, company, 'cheque.view'),
+        # «امروز» برای پرچمِ سررسید عبورکرده در جدول داشبورد (مقایسه با due_date)
+        'today': _today_or(None),
     }
     return render(request, 'ledger/dashboard.html', ctx)
 

@@ -36,6 +36,22 @@ def fa(value):
 
 
 @register.filter
+def fa_amount(value):
+    """Persian digits + «٬» thousands grouping: 1234567 -> ۱٬۲۳۴٬۵۶۷.
+
+    None renders as «—» so tables/KPIs never show an empty cell.
+    """
+    if value is None:
+        return '—'
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        return value
+    sign = '-' if n < 0 else ''
+    return sign + _fa(f'{abs(n):,}'.replace(',', '٬'))
+
+
+@register.filter
 def toman(value):
     """Format an amount as Persian digits with a تومان suffix."""
     try:
