@@ -206,22 +206,11 @@
     </div>
   </div>
 
-  <script>
-    (function () {
-      var side = document.getElementById('pl-side');
-      var burger = document.getElementById('pl-burger');
-      var close = document.getElementById('pl-side-close');
-      var backdrop = document.getElementById('pl-backdrop');
-      function toggle(open) {
-        side.classList.toggle('is-open', open);
-        backdrop.classList.toggle('is-show', open);
-        if (burger) burger.setAttribute('aria-expanded', open ? 'true' : 'false');
-      }
-      if (burger) burger.addEventListener('click', function () { toggle(true); });
-      if (close) close.addEventListener('click', function () { toggle(false); });
-      if (backdrop) backdrop.addEventListener('click', function () { toggle(false); });
-    })();
-  </script>
+  {# منوی کشویی موبایل: همان ``panel.js`` پنل مدیریت. این اسکریپت کلاس #}
+  {# ``side-open`` را روی ``body`` می‌اندازد و قواعد موبایل ``panel.css`` به آن #}
+  {# دوخته شده‌اند. اسکریپت inlineِ قبلی کلاس ``is-open`` را روی خودِ سایدبار #}
+  {# می‌انداخت که هرگز در CSS تعریف نشده بود؛ نتیجه: منوی موبایل هرگز باز نمی‌شد. #}
+  <script src="{% static 'js/panel.js' %}"></script>
   {% block extra_js %}{% endblock %}
 </body>
 </html>

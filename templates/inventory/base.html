@@ -106,22 +106,10 @@
     </div>
   </div>
 
-  <script>
-    (function () {
-      var side = document.getElementById('pl-side');
-      var burger = document.getElementById('pl-burger');
-      var close = document.getElementById('pl-side-close');
-      var backdrop = document.getElementById('pl-backdrop');
-      function toggle(open) {
-        side.classList.toggle('is-open', open);
-        backdrop.classList.toggle('is-show', open);
-        if (burger) burger.setAttribute('aria-expanded', open ? 'true' : 'false');
-      }
-      if (burger) burger.addEventListener('click', function () { toggle(true); });
-      if (close) close.addEventListener('click', function () { toggle(false); });
-      if (backdrop) backdrop.addEventListener('click', function () { toggle(false); });
-    })();
-  </script>
+  {# منوی کشویی موبایل: همان ``panel.js`` پنل مدیریت (کلاس ``side-open`` روی #}
+  {# ``body`` — چیزی که قواعد موبایل ``panel.css`` می‌خوانند). اسکریپت inlineِ #}
+  {# قبلی کلاس ``is-open`` را روی سایدبار می‌انداخت که در CSS تعریف نشده بود. #}
+  <script src="{% static 'js/panel.js' %}"></script>
   {% block extra_js %}{% endblock %}
 </body>
 </html>
