@@ -14,6 +14,7 @@ from django.views.decorators.http import require_POST
 
 from accounts.models import CompanyMember
 from companies.models import Company
+from core.jalali import parse_date_flex
 
 from .access import (accessible_warehouses, ensure_warehouse_access, user_can,
                      user_can_warehouse)
@@ -231,7 +232,7 @@ def doc_create(request, kind):
                 try:
                     doc = docsvc.create_doc(
                         company, request.user, kind=kind, warehouse=warehouse,
-                        date=request.POST.get('date') or None, lines=lines,
+                        date=parse_date_flex(request.POST.get('date')) or None, lines=lines,
                         ref=request.POST.get('ref', ''), note=request.POST.get('note', ''),
                     )
                 except ValidationError as exc:
@@ -272,7 +273,7 @@ def doc_approve(request, pk):
     if not user_can(request.user, company, 'doc.approve'):
         raise PermissionDenied('اجازهٔ تأیید سند را ندارید.')
     try:
-        docsvc.approve_doc(doc, request.user, date=request.POST.get('date') or None)
+        docsvc.approve_doc(doc, request.user, date=parse_date_flex(request.POST.get('date')) or None)
     except ValidationError as exc:
         for m in _errors(exc):
             messages.error(request, m)
@@ -288,7 +289,7 @@ def doc_cancel(request, pk):
     if not user_can(request.user, company, 'doc.cancel'):
         raise PermissionDenied('اجازهٔ ابطال سند را ندارید.')
     try:
-        docsvc.cancel_doc(doc, request.user, date=request.POST.get('date') or None,
+        docsvc.cancel_doc(doc, request.user, date=parse_date_flex(request.POST.get('date')) or None,
                           note=request.POST.get('note', ''))
     except ValidationError as exc:
         for m in _errors(exc):
@@ -316,7 +317,7 @@ def transfer_create(request):
         else:
             try:
                 stocksvc.transfer_stock(company, request.user, from_warehouse=src, to_warehouse=dst,
-                                        product=product, qty=qty, date=request.POST.get('date') or None,
+                                        product=product, qty=qty, date=parse_date_flex(request.POST.get('date')) or None,
                                         note=request.POST.get('note', ''))
             except ValidationError as exc:
                 for m in _errors(exc):
@@ -356,7 +357,7 @@ def movement_list(request):
             qs = qs.filter(warehouse_id=w)
         if (p := request.GET.get('product')):
             qs = qs.filter(product_id=p)
-        if (d := request.GET.get('date')):
+        if (d := parse_date_flex(request.GET.get('date') or '')):
             qs = qs.filter(date=d)
         allowed = _warehouses(request, company)
         qs = qs.filter(warehouse__in=allowed)
@@ -389,7 +390,7 @@ def count_start(request):
         else:
             try:
                 count = docsvc.start_count(company, request.user, warehouse=warehouse,
-                                           date=request.POST.get('date') or None,
+                                           date=parse_date_flex(request.POST.get('date')) or None,
                                            note=request.POST.get('note', ''))
             except ValidationError as exc:
                 for m in _errors(exc):
@@ -446,7 +447,7 @@ def count_apply(request, pk):
     if not user_can(request.user, company, 'count.apply'):
         raise PermissionDenied('اجازهٔ اعمال شمارش را ندارید.')
     try:
-        docsvc.apply_count(count, request.user, date=request.POST.get('date') or None,
+        docsvc.apply_count(count, request.user, date=parse_date_flex(request.POST.get('date')) or None,
                            note=request.POST.get('note', ''))
     except ValidationError as exc:
         for m in _errors(exc):

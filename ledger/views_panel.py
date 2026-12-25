@@ -170,15 +170,16 @@ def _today_or(raw):
 
     چرا تست‌ها می‌توانند تاریخ بدهند: «چکِ سررسید گذشته» باید *قابل تست*
     باشد؛ بدون این، تست باید دستش می‌لغید و منتظر می‌ماند تا به واقعیتِ
-    تقویم برسد. مقدار خراب = تاریخ امروز (نه خطا).
+    تقویم برسد. مقدار خراب یا نامعتبر = تاریخ امروز (نه خطا).
     """
-    from datetime import date, datetime
+    from datetime import date
+    from core.jalali import parse_date_flex
     if raw:
-        try:
-            return datetime.strptime(str(raw), '%Y-%m-%d').date()
-        except ValueError:
-            pass
+        parsed = parse_date_flex(raw)
+        if parsed is not None:
+            return parsed
     return date.today()
+
 
 
 def _can(user, company, permission):
@@ -360,11 +361,6 @@ def panel_audit(request):
 
 
 def _date(raw):
-    """تاریخ ``YYYY-MM-DD`` یا ``None`` (مقدار خراب = فیلترِ بی‌اثر)."""
-    from datetime import datetime
-    if not raw:
-        return None
-    try:
-        return datetime.strptime(str(raw), '%Y-%m-%d').date()
-    except ValueError:
-        return None
+    """تاریخِ فیلتر (شمسی یا میلادی) یا ``None`` (مقدار خراب = فیلترِ بی‌اثر)."""
+    from core.jalali import parse_date_flex
+    return parse_date_flex(raw)

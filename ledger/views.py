@@ -501,25 +501,15 @@ def _fiscal_ctx(request, user, company):
 
 
 def _fy_date(raw, field):
-    """رشتهٔ ``YYYY-MM-DD`` را به ``datetime.date`` تبدیل می‌کند.
-
-    عمداً از ``date.fromisoformat`` استفاده نمی‌کنیم: بعضی محیط‌ها (شیمال‌های
-    تاریخ/جلیلی یا پچ‌های stdlib) آن را طوری جایگزین می‌کنند که حتی مقدار معتبر
-    ``2027-03-21`` هم ValueError بدهد. تجزیهٔ صریح، قطعی و مستقل از محیط است.
-    """
-    raw = (raw or '').strip()
-    parts = raw.split('-')
-    if len(parts) != 3:
-        raise ValidationError({field: 'تاریخ نامعتبر است؛ قالب ``YYYY-MM-DD``.'})
-    try:
-        year, month, day = (int(part.strip()) for part in parts)
-        return date_cls(year, month, day)
-    except (TypeError, ValueError) as _e:
-        raise ValidationError({field: 'تاریخ نامعتبر است؛ قالب ``YYYY-MM-DD``.'})
+    """تاریخ واردشده (شمسی یا میلادی) ← ``datetime.date``؛ مقدار خراب ⇒ خطای فارسی."""
+    from core.jalali import parse_date_flex
+    parsed = parse_date_flex(raw)
+    if parsed is None:
+        raise ValidationError({field: 'تاریخ نامعتبر است؛ نمونهٔ درست: ۱۴۰۵/۰۹/۱۷ یا 2027-03-21.'})
+    return parsed
 
 
-@login_required
-@require_GET
+
 def fiscal_year_list(request):
     """فهرست سال‌های مالی + وضعیت دوره (باز/بسته)."""
     user = request.user

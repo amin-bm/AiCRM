@@ -40,7 +40,7 @@
             <input class="input" type="text" inputmode="decimal" name="qty" required placeholder="مثلاً ۱۰">
           </label>
           <label class="field"><span>تاریخ انتقال</span>
-            <input class="input" type="date" name="date" value="{{ today|date:'Y-m-d' }}" required>
+            {% jalali_input "date" today required="required" %}
           </label>
         </div>
         <label class="field"><span>توضیحات</span>

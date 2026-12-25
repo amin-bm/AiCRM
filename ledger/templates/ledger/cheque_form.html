@@ -1,4 +1,5 @@
 {% extends 'ledger/base.html' %}
+{% load ui_tags %}
 {% block title %}صدور چک — AiCRM{% endblock %}
 {% block page_title %}صدور چک{% endblock %}
 {% block content %}
@@ -47,11 +48,11 @@
   <div class="tr-2col">
     <div class="tr-row">
       <label for="issue_date">تاریخ صدور</label>
-      <input type="date" id="issue_date" name="issue_date" value="{{ form.issue_date }}" required>
+      {% jalali_input "issue_date" form.issue_date id="issue_date" required="required" %}
     </div>
     <div class="tr-row">
       <label for="due_date">سررسید</label>
-      <input type="date" id="due_date" name="due_date" value="{{ form.due_date }}" required>
+      {% jalali_input "due_date" form.due_date id="due_date" required="required" %}
     </div>
   </div>
   <div class="tr-row">

@@ -1,4 +1,5 @@
 {% extends 'ledger/base.html' %}
+{% load ui_tags %}
 {% block title %}دریافت/پرداخت جدید — خزانه — AiCRM{% endblock %}
 {% block page_title %}دریافت/پرداخت جدید — خزانه{% endblock %}
 {% block content %}
@@ -34,7 +35,7 @@
   </div>
   <div class="tr-row">
     <label for="date">تاریخ</label>
-    <input type="date" id="date" name="date" value="{{ form.date }}" required>
+    {% jalali_input "date" form.date id="date" required="required" %}
     <span class="tr-hint">باید داخل سال مالی فعال و در دورهٔ باز باشد.</span>
   </div>
   <div class="tr-row">

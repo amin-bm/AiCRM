@@ -12,7 +12,7 @@
           {% csrf_token %}
           <div class="form-grid">
             <label class="field"><span>تاریخ سند اصلاح</span>
-              <input class="input" type="date" name="date" value="{{ today|date:'Y-m-d' }}"></label>
+              {% jalali_input "date" today %}</label>
             <label class="field"><span>توضیح</span>
               <input class="input" type="text" name="note" maxlength="200" placeholder="اختلاف شمارش"></label>
           </div>

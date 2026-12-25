@@ -100,12 +100,10 @@ class JalaliDateInput(forms.TextInput):
             return ''
         if isinstance(value, (_date, _datetime)):
             return format_jalali(value)
-        text = to_latin_digits(str(value)).strip()
-        match = _DATE_RE.match(text)
-        if not match:
-            return str(value)
-        year, month, day = (int(part) for part in match.groups())
-        return to_fa_digits(f'{year:04d}/{month:02d}/{day:02d}')
+        parsed = parse_date_flex(value)  # شمسی (ارقام فارسی/لاتین با / یا .) یا ISO میلادی
+        if parsed is not None:
+            return format_jalali(parsed)
+        return str(value)
 
     def render(self, name, value, attrs=None, renderer=None):
         merged = dict(self.attrs)
@@ -149,3 +147,36 @@ class JalaliDateField(forms.Field):
             return self.to_python(data) != self.to_python(initial)
         except ValidationError:
             return True
+
+
+def parse_date_flex(raw):
+    """یک فیلد تاریخ که ممکن است شمسی یا میلادی باشد ← ``datetime.date`` یا ``None``.
+
+    - ارقام فارسی/عربی، یا جداکنندهٔ ``/`` و ``.`` ⇒ تقویم جلیلی.
+    - ارقام لاتین با ``-`` ⇒ ISO میلادی (``YYYY-MM-DD``)؛ سازگاری کامل با داده‌ها و
+      فرم‌های موجود که هنوز رشتهٔ میلادی می‌فرستند.
+    - خالی یا نامعتبر ⇒ ``None`` (تصمیم خطا با ویو است، نه این تابع).
+    """
+    if raw is None:
+        return None
+    if isinstance(raw, _datetime):
+        return raw.date()
+    if isinstance(raw, _date):
+        return raw
+    s = str(raw).strip()
+    if not s:
+        return None
+    # ارقام فارسی/عربی یا جداکنندهٔ «/» و «.» ⇒ شمسی؛ در غیر این صورت ISO میلادی.
+    if any(c in FA_DIGITS + AR_DIGITS for c in s) or '/' in s or '.' in s:
+        try:
+            year, month, day = parse_jalali(s)
+            return jalali_to_date(year, month, day)
+        except ValidationError:
+            return None
+    try:
+        parts = s.split('-')
+        if len(parts) == 3:
+            return _date(*(int(p.strip()) for p in parts))
+    except (ValueError, TypeError):
+        return None
+    return None

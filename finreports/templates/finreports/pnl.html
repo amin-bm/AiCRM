@@ -1,4 +1,5 @@
 {% extends 'ledger/base.html' %}
+{% load ui_tags %}
 {% load reports_links %}
 {% block title %}صورت سود و زیان — AiCRM{% endblock %}
 {% block page_title %}صورت سود و زیان{% endblock %}
@@ -18,9 +19,9 @@
   {% if request.GET.company %}<input type="hidden" name="company" value="{{ request.GET.company }}">{% endif %}
   {% if fiscal_year %}<input type="hidden" name="fy" value="{{ fiscal_year.pk }}">{% endif %}
   <label for="pl-start"><strong>از تاریخ:</strong></label>
-  <input type="date" id="pl-start" name="start" value="{% if start %}{{ start|date:'Y-m-d' }}{% endif %}">
+  {% jalali_input "start" start id="pl-start" %}
   <label for="pl-end"><strong>تا تاریخ:</strong></label>
-  <input type="date" id="pl-end" name="end" value="{% if end %}{{ end|date:'Y-m-d' }}{% endif %}">
+  {% jalali_input "end" end id="pl-end" %}
   <button class="btn" type="submit">نمایش</button>
   <a class="btn btn-ghost" href="{% url 'finreports:pnl' %}">کل سال مالی</a>
 </form>

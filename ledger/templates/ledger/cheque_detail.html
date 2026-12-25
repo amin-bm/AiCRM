@@ -71,7 +71,7 @@
     <div class="row">
       <h4>{% if cheque.direction == 'receive' %}وصول چک{% else %}پاس‌شدن چک{% endif %}</h4>
       <label for="settle_date">تاریخ</label>
-      <input type="date" id="settle_date" name="date" required>
+      {% jalali_input "date" "" id="settle_date" required="required" %}
     </div>
     <div class="row">
       <label for="settle_account">حساب {% if cheque.direction == 'receive' %}بانک/صندوق{% else %}بانک/صندوق{% endif %}</label>
@@ -89,7 +89,7 @@
     <div class="row">
       <h4>برگشت زدن چک</h4>
       <label for="bounce_date">تاریخ</label>
-      <input type="date" id="bounce_date" name="date" required>
+      {% jalali_input "date" "" id="bounce_date" required="required" %}
     </div>
     <div class="row">
       <label for="bounce_note">یادداشت (اختیاری)</label>

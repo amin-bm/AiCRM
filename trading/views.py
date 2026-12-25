@@ -112,24 +112,18 @@ def _int_pk(raw, label):
 
 
 def _date(raw, label='تاریخ'):
-    """مقدار ورودی تاریخ فرم (YYYY-MM-DD) را به ``datetime.date`` تبدیل می‌کند.
+    """مقدار ورودی تاریخ فرم (شمسی یا میلادی) را به ``datetime.date`` تبدیل می‌کند.
 
     رشتهٔ خام نباید به سرویس‌ها برسد؛ آن‌ها آن را با ``FiscalYear.start_date``
     (که ``date`` است) مقایسه می‌کنند و با رشته ``TypeError`` می‌گیرند.
     مقدار خالی یعنی «تاریخ امروز» (سرویس خودش می‌گیرد).
     """
-    raw = (raw or '').strip()
-    if not raw:
-        return None
-    # تجزیهٔ صریح به‌جای ``date.fromisoformat`` (در بعضی محیط‌ها پچ/شیمال شده
-    # و حتی مقدار معتبر را هم رد می‌کند).
-    parts = raw.split('-')
-    if len(parts) == 3:
-        try:
-            return datetime.date(*(int(part.strip()) for part in parts))
-        except (TypeError, ValueError):
-            pass
-    raise ValidationError({label: 'تاریخ معتبر نیست (YYYY-MM-DD).'})
+    from core.jalali import parse_date_flex
+    parsed = parse_date_flex(raw)
+    if parsed is None and (raw or '').strip():
+        raise ValidationError({label: 'تاریخ نامعتبر است؛ نمونهٔ درست: ۱۴۰۵/۰۹/۱۷ یا 2027-03-21.'})
+    return parsed
+
 
 
 def _parse_lines(request):
@@ -241,8 +235,9 @@ def purchase_list(request):
     supplier_id = request.GET.get('supplier') or ''
     if supplier_id:
         qs = qs.filter(supplier_id=_int_pk(supplier_id, 'supplier'))
-    date_from = request.GET.get('from') or ''
-    date_to = request.GET.get('to') or ''
+    from core.jalali import parse_date_flex
+    date_from = parse_date_flex(request.GET.get('from') or '')
+    date_to = parse_date_flex(request.GET.get('to') or '')
     if date_from:
         qs = qs.filter(date__gte=date_from)
     if date_to:
@@ -392,8 +387,9 @@ def sales_list(request):
     customer_id = request.GET.get('customer') or ''
     if customer_id:
         qs = qs.filter(customer_id=_int_pk(customer_id, 'customer'))
-    date_from = request.GET.get('from') or ''
-    date_to = request.GET.get('to') or ''
+    from core.jalali import parse_date_flex
+    date_from = parse_date_flex(request.GET.get('from') or '')
+    date_to = parse_date_flex(request.GET.get('to') or '')
     if date_from:
         qs = qs.filter(date__gte=date_from)
     if date_to:

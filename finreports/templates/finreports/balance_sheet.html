@@ -1,4 +1,5 @@
 {% extends 'ledger/base.html' %}
+{% load ui_tags %}
 {% load reports_links %}
 {% block title %}ترازنامه — AiCRM{% endblock %}
 {% block page_title %}ترازنامه{% endblock %}
@@ -18,7 +19,7 @@
   {% if request.GET.company %}<input type="hidden" name="company" value="{{ request.GET.company }}">{% endif %}
   {% if fiscal_year %}<input type="hidden" name="fy" value="{{ fiscal_year.pk }}">{% endif %}
   <label for="bs-asof"><strong>تا تاریخ:</strong></label>
-  <input type="date" id="bs-asof" name="as_of" value="{% if as_of %}{{ as_of|date:'Y-m-d' }}{% endif %}">
+  {% jalali_input "as_of" as_of id="bs-asof" %}
   <button class="btn" type="submit">نمایش</button>
   <a class="btn btn-ghost" href="{% url 'finreports:balance_sheet' %}">پایان سال مالی</a>
 </form>

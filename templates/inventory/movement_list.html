@@ -14,7 +14,7 @@
           <option value="">همهٔ انبارها</option>
           {% for w in warehouses %}<option value="{{ w.pk }}">{{ w.name }}</option>{% endfor %}
         </select>
-        <input class="input" type="date" name="date" placeholder="تاریخ">
+        {% jalali_input "date" "" placeholder="تاریخ" %}
         <button class="btn btn-ghost btn-sm" type="submit">{% svg_icon 'search' %} اعمال</button>
       </form>
 

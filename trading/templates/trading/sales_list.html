@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load ui_tags %}
 {% block title %}فاکتورهای فروش{% endblock %}
 {% block content %}
 {% include 'trading/_trading_css.html' %}
@@ -13,7 +14,7 @@
   <select name="customer"><option value="">همهٔ فاکتور فروش</option>
     {% for p in parties %}<option value="{{ p.pk }}" {% if p.pk|stringformat:'s' == who_id %}selected{% endif %}>{{ p.name }}</option>{% endfor %}
   </select>
-  <input type="date" name="from" value="{{ date_from }}"><input type="date" name="to" value="{{ date_to }}">
+  {% jalali_input "from" date_from %}{% jalali_input "to" date_to %}
   <button class="btn" type="submit">فیلتر</button>
 </form>
 <table class="tr-table">

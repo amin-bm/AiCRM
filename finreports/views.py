@@ -3,7 +3,7 @@
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import render
-from django.utils.dateparse import parse_date
+from core.jalali import parse_date_flex
 from django.views.decorators.http import require_GET
 
 from accounts.models import CompanyMember
@@ -131,7 +131,7 @@ def account_ledger_view(request):
 
     # ``as_of`` فقط تاریخ معتبر میلادی می‌پذیرد؛ مقدار خراب نادیده گرفته
     # می‌شود ولی صریحاً اعلام می‌شود (کاربر باید بداند فیلتر اعمال نشده).
-    as_of = parse_date(request.GET.get('as_of') or '') or None
+    as_of = parse_date_flex(request.GET.get('as_of') or '') or None
     if (request.GET.get('as_of') or '') and as_of is None:
         ctx['selected_error'] = ctx['selected_error'] or 'as_of'
 
@@ -188,7 +188,7 @@ def cash_bank_view(request):
         raw = request.GET.get(key) or ''
         if not raw:
             continue
-        val = parse_date(raw)
+        val = parse_date_flex(raw)
         if val is None:
             ctx['selected_error'] = ctx['selected_error'] or 'dates'
         elif key == 'start':
@@ -248,7 +248,7 @@ def journal_view(request):
     if err_account:
         ctx['selected_error'] = 'account'   # پارامتر خراب: بی‌صدا بی‌فیلتر نمی‌گذاریم
 
-    as_of = parse_date(request.GET.get('as_of') or '') or None
+    as_of = parse_date_flex(request.GET.get('as_of') or '') or None
     if (request.GET.get('as_of') or '') and as_of is None:
         ctx['selected_error'] = ctx['selected_error'] or 'as_of'
 
@@ -298,7 +298,7 @@ def pnl(request):
         raw = request.GET.get(key) or ''
         if not raw:
             continue
-        val = parse_date(raw)
+        val = parse_date_flex(raw)
         if val is None:
             ctx['selected_error'] = 'dates'   # بی‌صدا کل سال نمی‌گیریم
         elif key == 'start':
@@ -345,7 +345,7 @@ def balance_sheet(request):
     as_of = None
     raw = request.GET.get('as_of') or ''
     if raw:
-        as_of = parse_date(raw)
+        as_of = parse_date_flex(raw)
         if as_of is None:
             ctx['selected_error'] = 'dates'
 
@@ -481,7 +481,7 @@ def party_ledger_view(request):
 
     # ``as_of`` سقف است نه جایگزینِ سال: فقط تاریخ میلادیِ معتبر پذیرفته می‌شود
     # و مقدار خراب صریحاً اعلام می‌شود (مثل دفتر معین).
-    as_of = parse_date(request.GET.get('as_of') or '') or None
+    as_of = parse_date_flex(request.GET.get('as_of') or '') or None
     if (request.GET.get('as_of') or '') and as_of is None:
         ctx['selected_error'] = ctx['selected_error'] or 'as_of'
 

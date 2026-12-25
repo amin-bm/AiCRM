@@ -1,4 +1,5 @@
 {% extends 'ledger/base.html' %}
+{% load ui_tags %}
 {% load reports_links %}
 {% block title %}گردش صندوق و بانک — AiCRM{% endblock %}
 {% block page_title %}گردش صندوق و بانک{% endblock %}
@@ -20,9 +21,9 @@
   {% if request.GET.company %}<input type="hidden" name="company" value="{{ request.GET.company }}">{% endif %}
   {% if fiscal_year %}<input type="hidden" name="fy" value="{{ fiscal_year.pk }}">{% endif %}
   <label for="cb-start"><strong>از تاریخ:</strong></label>
-  <input type="date" id="cb-start" name="start" value="{% if start %}{{ start|date:'Y-m-d' }}{% endif %}">
+  {% jalali_input "start" start id="cb-start" %}
   <label for="cb-end"><strong>تا تاریخ:</strong></label>
-  <input type="date" id="cb-end" name="end" value="{% if end %}{{ end|date:'Y-m-d' }}{% endif %}">
+  {% jalali_input "end" end id="cb-end" %}
   <label for="cb-account"><strong>حساب:</strong></label>
   <select id="cb-account" name="account">
     <option value="">همهٔ حساب‌های نقد و بانک</option>

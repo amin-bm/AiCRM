@@ -24,7 +24,7 @@
             </select>
           </label>
           <label class="field"><span>تاریخ سند</span>
-            <input class="input" type="date" name="date" value="{{ today|date:'Y-m-d' }}" required>
+            {% jalali_input "date" today required="required" %}
           </label>
           <label class="field"><span>مرجع (فاکتور/قرارداد)</span>
             <input class="input" type="text" name="ref" maxlength="60" placeholder="مثلاً فاکتور ۱۲۳">

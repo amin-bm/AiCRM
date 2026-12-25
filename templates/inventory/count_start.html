@@ -14,7 +14,7 @@
             </select>
           </label>
           <label class="field"><span>تاریخ شمارش</span>
-            <input class="input" type="date" name="date" value="{{ today|date:'Y-m-d' }}">
+            {% jalali_input "date" today %}
           </label>
           <label class="field"><span>توضیح</span>
             <input class="input" type="text" name="note" maxlength="200" placeholder="مثلاً: شمارش پایان سال">

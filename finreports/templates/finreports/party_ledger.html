@@ -1,4 +1,5 @@
 {% extends 'ledger/base.html' %}
+{% load ui_tags %}
 {% load reports_links %}
 {% block title %}مانده و معین اشخاص — AiCRM{% endblock %}
 {% block page_title %}مانده و معین اشخاص{% endblock %}
@@ -45,7 +46,7 @@
   </select>
 
   <label for="asof"><strong>تا تاریخ:</strong></label>
-  <input type="date" id="asof" name="as_of" value="{{ as_of|date:'Y-m-d' }}">
+  {% jalali_input "as_of" as_of id="asof" %}
   <button class="btn" type="submit">نمایش</button>
 </form>
 

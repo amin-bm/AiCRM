@@ -219,3 +219,18 @@ def can_do(context, code):
         return False
     from ledger.services.access import user_can
     return user_can(user, company, code)
+
+
+@register.simple_tag
+def jalali_input(name, value=None, **attrs):
+    """ورودی تاریخ شمسی: متن با ارقام فارسی + دکمهٔ تقویم (``jalali-date.js``).
+
+    مقدار می‌تواند شمسی (``۱۴۰۵/۰۹/۱۷``)، ISO میلادی یا ``date`` باشد؛ ویجت
+    همیشه شمسی نمایش می‌دهد. خروجی به‌شمسی برای سرور فرستاده می‌شود و
+    ``parse_date_flex`` در ویوها آن را می‌پذیرد.
+    نمونه: ``{% jalali_input "date" form_date required="required" %}``
+    """
+    from core.jalali import JalaliDateInput
+    widget = JalaliDateInput()
+    extra = {k: v for k, v in attrs.items() if v not in (None, '', False)}
+    return widget.render(name, value if value is not None else '', extra)

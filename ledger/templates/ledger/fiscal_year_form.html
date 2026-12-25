@@ -1,4 +1,5 @@
 {% extends 'ledger/base.html' %}
+{% load ui_tags %}
 {% block title %}سال مالی جدید — AiCRM{% endblock %}
 {% block page_title %}سال مالی جدید{% endblock %}
 {% block content %}
@@ -17,11 +18,11 @@
   <label for="fy-name">نام سال مالی</label>
   <input type="text" id="fy-name" name="name" value="{{ form_name }}" required>
 
-  <label for="fy-start">تاریخ شروع (میلادی)</label>
-  <input type="text" id="fy-start" name="start_date" value="{{ form_start }}" dir="ltr" placeholder="2026-03-21" required>
+  <label for="fy-start">تاریخ شروع</label>
+  {% jalali_input "start_date" form_start id="fy-start" required="required" placeholder="۱۴۰۵/۰۱/۰۱" %}
 
-  <label for="fy-end">تاریخ پایان (میلادی)</label>
-  <input type="text" id="fy-end" name="end_date" value="{{ form_end }}" dir="ltr" placeholder="2027-03-20" required>
+  <label for="fy-end">تاریخ پایان</label>
+  {% jalali_input "end_date" form_end id="fy-end" required="required" placeholder="۱۴۰۶/۰۱/۰۱" %}
 
   <label><input type="checkbox" name="activate" {% if form_activate %}checked{% endif %}> سال مالی فعال (سایر سال‌ها غیرفعال می‌شوند)</label>
 
